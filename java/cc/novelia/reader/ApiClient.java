@@ -16,6 +16,8 @@ import java.net.Proxy;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
 /** Tiny HTTP client for the public Novelia API. All traffic goes through one place so the
@@ -33,6 +35,9 @@ final class ApiClient {
     private static final int READ_TIMEOUT = 35000;
     private static final int MAX_BODY = 12 * 1024 * 1024;
     private static final String AUTH_PREFS = "auth";
+    private static final String AUTH_BASE = "https://auth.novelia.cc";
+    private static final String AUTH_COOKIES = "cookies";
+    private static final String LAST_REFRESH = "lastRefresh";
     private static volatile boolean relayOnly = false;
     private static volatile String activeBase = API_BASE;
 
@@ -87,15 +92,88 @@ final class ApiClient {
         return new Proxy(type, InetSocketAddress.createUnresolved(host, port));
     }
 
-    static String authToken(Context ctx) {
+    static synchronized String authToken(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE);
         String token = sp.getString("token", "");
-        if (token == null || token.isEmpty()) return "";
+        if (token == null) token = "";
         try {
-            long exp = jwtPayload(token).optLong("exp", 0);
-            if (exp > 0 && exp * 1000L <= System.currentTimeMillis()) return "";
+            long exp = token.isEmpty() ? 0 : jwtPayload(token).optLong("exp", 0);
+            if (token.isEmpty() || (exp > 0 && exp * 1000L <= System.currentTimeMillis() + 60000L)) {
+                token = refreshSession(ctx);
+            }
+        } catch (Exception ignored) {
+            token = refreshSession(ctx);
+        }
+        return token == null ? "" : token;
+    }
+
+    // 原站登录返回的 JWT 很短命，真正的长效凭证是 auth.novelia.cc 的 SSO Cookie。
+    // 登录时保存 Set-Cookie，过期时用 Cookie 调 refresh 换新 token，避免反复输密码。
+    private static synchronized String refreshSession(Context ctx) {
+        SharedPreferences sp = ctx.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE);
+        String cookies = sp.getString(AUTH_COOKIES, "");
+        if (cookies == null || cookies.isEmpty()) return "";
+        long now = System.currentTimeMillis();
+        if (now - sp.getLong(LAST_REFRESH, 0) < 60000L) return "";
+        sp.edit().putLong(LAST_REFRESH, now).apply();
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(AUTH_BASE + "/api/v1/auth/refresh?app=n");
+            conn = (HttpURLConnection) url.openConnection(proxy(ctx));
+            conn.setConnectTimeout(CONNECT_TIMEOUT);
+            conn.setReadTimeout(READ_TIMEOUT);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setFixedLengthStreamingMode(0);
+            conn.setRequestProperty("User-Agent", UA);
+            conn.setRequestProperty("Accept", "application/json,text/plain,*/*");
+            conn.setRequestProperty("Cookie", cookies);
+            conn.setRequestProperty("Origin", "https://books.fishhawk.top");
+            conn.setRequestProperty("Accept-Encoding", "gzip");
+            conn.getOutputStream().close();
+            int code = conn.getResponseCode();
+            saveCookies(ctx, conn);
+            if (code < 200 || code >= 300) return "";
+            InputStream raw = conn.getInputStream();
+            String body = readAll(raw, conn.getContentEncoding());
+            String token = body == null ? "" : body.trim();
+            if (token.startsWith("\"") && token.endsWith("\"") && token.length() > 2)
+                token = token.substring(1, token.length() - 1);
+            if (token.isEmpty()) return "";
+            JSONObject info;
+            try { info = jwtPayload(token); } catch (Exception e) { return ""; }
+            String user = info.optString("sub", sp.getString("user", ""));
+            sp.edit().putString("token", token).putString("user", user)
+                    .putLong("savedAt", System.currentTimeMillis()).apply();
+            return token;
+        } catch (Exception e) {
+            return "";
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static void saveCookies(Context ctx, HttpURLConnection conn) {
+        try {
+            Map<String, List<String>> fields = conn.getHeaderFields();
+            if (fields == null) return;
+            StringBuilder out = new StringBuilder();
+            for (Map.Entry<String, List<String>> e : fields.entrySet()) {
+                if (e.getKey() == null || !e.getKey().equalsIgnoreCase("Set-Cookie")) continue;
+                for (String h : e.getValue()) {
+                    if (h == null) continue;
+                    int semi = h.indexOf(';');
+                    String pair = (semi >= 0 ? h.substring(0, semi) : h).trim();
+                    if (pair.isEmpty()) continue;
+                    if (out.length() > 0) out.append("; ");
+                    out.append(pair);
+                }
+            }
+            if (out.length() > 0) {
+                ctx.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE).edit()
+                        .putString(AUTH_COOKIES, out.toString()).apply();
+            }
         } catch (Exception ignored) {}
-        return token;
     }
 
     static JSONObject jwtPayload(String token) throws Exception {
@@ -172,6 +250,7 @@ final class ApiClient {
             out.close();
 
             int code = conn.getResponseCode();
+            saveCookies(ctx, conn);
             InputStream raw = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
             String body = readAll(raw, conn.getContentEncoding());
             if (code < 200 || code >= 300) {
@@ -260,6 +339,7 @@ final class ApiClient {
             OutputStream out = conn.getOutputStream();
             out.write(bytes); out.close();
             int code = conn.getResponseCode();
+            saveCookies(ctx, conn);
             InputStream raw = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
             String body = readAll(raw, conn.getContentEncoding());
             if (code < 200 || code >= 300) {

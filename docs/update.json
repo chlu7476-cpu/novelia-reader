@@ -1,10 +1,10 @@
 {
-  "versionCode": 83,
-  "versionName": "1.7.17",
-  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-1.7.17.apk",
-  "notes": "恢复 42px 分页列间距，并用段落真实坐标测量包含间距的翻页步进。",
-  "size": 156697,
-  "sha256": "ea4c68b51f2ec821e86ae202e5fda03b62310d5a16f1e905195de5376638fe0e",
+  "versionCode": 84,
+  "versionName": "1.7.18",
+  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-1.7.18.apk",
+  "notes": "保存原站 SSO Cookie，JWT 过期时自动续期，减少反复登录。",
+  "size": 160793,
+  "sha256": "fba00ccee560583136e3eeab9a417d44bad4a0bc97fb8724baa76a5df8a9758b",
   "minVersionCode": 0,
   "force": false,
   "notice": {
