@@ -1,10 +1,10 @@
 {
-  "versionCode": 84,
-  "versionName": "1.7.18",
-  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-1.7.18.apk",
-  "notes": "保存原站 SSO Cookie，JWT 过期时自动续期，减少反复登录。",
+  "versionCode": 85,
+  "versionName": "1.7.19",
+  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-1.7.19.apk",
+  "notes": "修复本地导入书籍不恢复阅读进度，每次打开都从第一章开始的问题。",
   "size": 160793,
-  "sha256": "fba00ccee560583136e3eeab9a417d44bad4a0bc97fb8724baa76a5df8a9758b",
+  "sha256": "7cfa0da434e964b4a30bca4f6a5c6fae8367d087a84bb713273fbe3bb73efc77",
   "minVersionCode": 0,
   "force": false,
   "notice": {
