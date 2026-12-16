@@ -8,8 +8,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.Display;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
@@ -35,10 +37,35 @@ public class WebActivity extends Activity {
         if (url == null || !url.startsWith("https://")) url = "https://books.fishhawk.top/";
         buildUi();
         configureWebView();
+        applyHighRefreshRate();
         try {
             if (Privacy.hasPin(this) && Privacy.hideRecents(this)) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         } catch (Exception ignored) {}
         webView.loadUrl(url);
+    }
+
+    private void applyHighRefreshRate() {
+        try {
+            Display display = getWindowManager().getDefaultDisplay();
+            Display.Mode current = display.getMode();
+            Display.Mode best = current;
+            float bestRate = current.getRefreshRate();
+            for (Display.Mode m : display.getSupportedModes()) {
+                if (m.getPhysicalWidth() == current.getPhysicalWidth()
+                        && m.getPhysicalHeight() == current.getPhysicalHeight()
+                        && m.getRefreshRate() > bestRate + 0.01f) {
+                    best = m;
+                    bestRate = m.getRefreshRate();
+                }
+            }
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.preferredDisplayModeId = best.getModeId();
+            lp.preferredRefreshRate = best.getRefreshRate();
+            getWindow().setAttributes(lp);
+            if (Build.VERSION.SDK_INT >= 31) {
+                try { getWindow().setFrameRateBoostOnTouchEnabled(true); } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
     }
 
     private int dp(int v) {
@@ -48,19 +75,19 @@ public class WebActivity extends Activity {
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFFF5F7F4);
+        root.setBackgroundColor(0xFFF5F5F5);
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(10), 0, dp(10), 0);
-        bar.setBackgroundColor(0xFFF5F7F4);
+        bar.setBackgroundColor(0xFFF5F5F5);
         bar.setElevation(dp(3));
 
         TextView back = new TextView(this);
         back.setText("‹");
         back.setTextSize(30);
-        back.setTextColor(0xFF1F7A4D);
+        back.setTextColor(0xFF4284F5);
         back.setGravity(Gravity.CENTER);
         back.setPadding(dp(8), 0, dp(10), dp(2));
         back.setOnClickListener(v -> finish());
@@ -70,7 +97,7 @@ public class WebActivity extends Activity {
         String initialUrl = getIntent().getStringExtra("url");
         titleView.setText(initialUrl != null && initialUrl.contains("forum.novelia.cc") ? "论坛" : "网页版");
         titleView.setTextSize(15);
-        titleView.setTextColor(0xFF16221B);
+        titleView.setTextColor(0xFF22252A);
         titleView.setSingleLine(true);
         titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleView.setGravity(Gravity.CENTER_VERTICAL);
@@ -80,7 +107,7 @@ public class WebActivity extends Activity {
         TextView refresh = new TextView(this);
         refresh.setText("刷新");
         refresh.setTextSize(12);
-        refresh.setTextColor(0xFF1F7A4D);
+        refresh.setTextColor(0xFF4284F5);
         refresh.setGravity(Gravity.CENTER);
         refresh.setPadding(dp(8), 0, dp(8), 0);
         refresh.setOnClickListener(v -> { if (webView != null) webView.reload(); });
@@ -89,7 +116,7 @@ public class WebActivity extends Activity {
         TextView external = new TextView(this);
         external.setText("↗");
         external.setTextSize(19);
-        external.setTextColor(0xFF1F7A4D);
+        external.setTextColor(0xFF4284F5);
         external.setGravity(Gravity.CENTER);
         external.setPadding(dp(8), 0, dp(4), 0);
         external.setOnClickListener(v -> {
@@ -117,14 +144,17 @@ public class WebActivity extends Activity {
         }
 
         try {
-            getWindow().setStatusBarColor(0xFFF5F7F4);
-            getWindow().setNavigationBarColor(0xFFF5F7F4);
+            getWindow().setStatusBarColor(0xFFF5F5F5);
+            getWindow().setNavigationBarColor(0xFFF5F5F5);
             getWindow().getDecorView().setSystemUiVisibility(
                     View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         } catch (Exception ignored) {}
     }
 
     private void configureWebView() {
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);

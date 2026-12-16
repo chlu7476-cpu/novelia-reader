@@ -14,13 +14,21 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
-/** Foreground downloader. One book at a time keeps the site load predictable and lets the
- *  progress state be resumed safely if the process is killed. */
+/** Foreground downloader. Jobs run one book at a time, and chapters inside a book are fetched
+ *  concurrently in a small worker pool (batch mode) with atomic progress updates, retry/backoff,
+ *  pause/cancel support and file-based resume. */
 public class DownloadService extends Service {
     private static final String TAG = "NoveliaDownload";
     private static final String CHANNEL = "novelia_downloads";
@@ -192,16 +200,24 @@ public class DownloadService extends Service {
             JSONObject item = toc.optJSONObject(i);
             if (item != null && !item.optString("chapterId").isEmpty()) rangeDownloadable++;
         }
-        int target = limit > 0 ? Math.min(limit, rangeDownloadable) : rangeDownloadable;
-        int done = 0;
-        long bytes = 0;
-        // Count files that are already on disk so a resumed task starts where it stopped.
+        // Build the batch of chapter indices to download (respecting custom range and limit).
+        List<Integer> candidates = new ArrayList<>();
         for (int i = from; i <= to; i++) {
             JSONObject item = toc.optJSONObject(i);
             if (item == null || item.optString("chapterId").isEmpty()) continue;
-            if (Store.hasChapter(this, key, i)) {
+            if (limit > 0 && candidates.size() >= limit) break;
+            candidates.add(i);
+        }
+        int target = candidates.size();
+        int done = 0;
+        long bytes = 0;
+        List<Integer> tasks = new ArrayList<>();
+        for (int idx : candidates) {
+            if (Store.hasChapter(this, key, idx)) {
                 done++;
-                bytes += Store.chapterSize(this, key, i);
+                bytes += Store.chapterSize(this, key, idx);
+            } else {
+                tasks.add(idx);
             }
         }
 
@@ -220,83 +236,124 @@ public class DownloadService extends Service {
 
         String title = detail.optString("titleZh");
         if (title.isEmpty()) title = detail.optString("titleJp");
-        updateNotification(title, "", true, done, target);
+        updateNotification(title, tasks.isEmpty() ? "已完成 " + target + " 章" : "批量下载中…", true, done, target);
 
-        int processed = 0;
-        int consecutiveErrors = 0;
-        long lastNotif = 0;
         boolean paused = false;
+        try {
+            if (!tasks.isEmpty()) {
+                int workers = Math.min(tasks.size(), ApiClient.relayActive() ? 3 : 8);
+                if (workers < 1) workers = 1;
+                final int finalWorkers = workers;
+                final ExecutorService pool = Executors.newFixedThreadPool(workers);
+                final AtomicInteger cursor = new AtomicInteger(0);
+                final AtomicInteger doneCount = new AtomicInteger(done);
+                final AtomicLong byteCount = new AtomicLong(bytes);
+                final AtomicInteger consecutiveErrors = new AtomicInteger(0);
+                final AtomicBoolean abort = new AtomicBoolean(false);
+                final AtomicLong lastNotif = new AtomicLong(0);
+                final AtomicReference<String> lastErr = new AtomicReference<>("");
+                final Object sync = new Object();
+                final int finalTarget = target;
+                final String finalTitle = title;
+                final JSONArray finalToc = toc;
 
-        for (int i = from; i <= to; i++) {
-            if (CANCELLED.contains(key)) return;
-            if (PAUSED.contains(key)) { paused = true; break; }
-            JSONObject item = toc.optJSONObject(i);
-            if (item == null) continue;
-            String chapterId = item.optString("chapterId");
-            if (chapterId.isEmpty()) continue;
-            if (limit > 0 && processed >= limit) break;
-            processed++;
+                Runnable worker = () -> {
+                    while (!abort.get() && !CANCELLED.contains(key) && !PAUSED.contains(key)) {
+                        int pos = cursor.getAndIncrement();
+                        if (pos >= tasks.size()) break;
+                        int idx = tasks.get(pos);
+                        JSONObject item = finalToc.optJSONObject(idx);
+                        if (item == null) continue;
+                        String chapterId = item.optString("chapterId");
+                        if (chapterId.isEmpty()) continue;
 
-            if (Store.hasChapter(this, key, i)) {
-                continue;
-            }
-
-            String body = null;
-            Exception last = null;
-            for (int attempt = 0; attempt < 3; attempt++) {
-                try {
-                    body = ApiClient.get(this, "novel/" + ApiClient.enc(provider) + "/"
-                            + ApiClient.enc(novelId) + "/chapter/" + ApiClient.enc(chapterId));
-                    last = null;
-                    break;
-                } catch (Exception e) {
-                    last = e;
-                    if (CANCELLED.contains(key)) return;
-                    try { Thread.sleep(1200L * (attempt + 1)); } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
+                        String body = null;
+                        Exception last = null;
+                        for (int attempt = 0; attempt < 3; attempt++) {
+                            if (CANCELLED.contains(key) || PAUSED.contains(key) || abort.get()) return;
+                            try {
+                                body = ApiClient.get(this, "novel/" + ApiClient.enc(provider) + "/"
+                                        + ApiClient.enc(novelId) + "/chapter/" + ApiClient.enc(chapterId));
+                                last = null;
+                                break;
+                            } catch (Exception e) {
+                                last = e;
+                                lastErr.set(friendly(e));
+                                if (CANCELLED.contains(key) || PAUSED.contains(key) || abort.get()) return;
+                                try { Thread.sleep(700L * (attempt + 1)); } catch (InterruptedException ie) {
+                                    Thread.currentThread().interrupt();
+                                    return;
+                                }
+                            }
+                        }
+                        if (body == null) {
+                            int errs = consecutiveErrors.incrementAndGet();
+                            if (last != null) lastErr.set(friendly(last));
+                            if (errs >= 5) abort.set(true);
+                            continue;
+                        }
+                        try {
+                            new JSONObject(body);
+                        } catch (Exception e) {
+                            lastErr.set("章节数据格式异常");
+                            if (consecutiveErrors.incrementAndGet() >= 5) abort.set(true);
+                            continue;
+                        }
+                        consecutiveErrors.set(0);
+                        if (CANCELLED.contains(key)) return;
+                        if (PAUSED.contains(key)) return;
+                        try {
+                            Store.saveChapter(this, key, idx, body);
+                        } catch (Exception e) {
+                            lastErr.set(friendly(e));
+                            if (consecutiveErrors.incrementAndGet() >= 5) abort.set(true);
+                            continue;
+                        }
+                        final int chapterBytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                        synchronized (sync) {
+                            int d = doneCount.incrementAndGet();
+                            long b = byteCount.addAndGet(chapterBytes);
+                            try {
+                                state.put("done", Math.min(d, finalTarget));
+                                state.put("bytes", b);
+                                Store.saveState(this, key, state);
+                            } catch (Exception ignored) {}
+                            long now = System.currentTimeMillis();
+                            if (now - lastNotif.get() > 500) {
+                                lastNotif.set(now);
+                                updateNotification(finalTitle, "批量下载 " + Math.min(d, finalTarget) + " / " + finalTarget + " 章（" + finalWorkers + " 线程）", true, d, finalTarget);
+                            }
+                        }
+                    }
+                };
+                for (int w = 0; w < finalWorkers; w++) pool.submit(worker);
+                pool.shutdown();
+                while (!pool.awaitTermination(1, TimeUnit.SECONDS)) {
+                    if (CANCELLED.contains(key)) {
+                        pool.shutdownNow();
                         return;
                     }
                 }
-            }
-            if (body == null) {
-                consecutiveErrors++;
-                if (consecutiveErrors >= 5) {
+                done = doneCount.get();
+                bytes = byteCount.get();
+                if (abort.get()) {
                     state.put("status", "error");
-                    state.put("error", "连续下载失败：" + friendly(last));
-                    state.put("done", done);
+                    state.put("error", "批量下载失败：" + lastErr.get());
+                    state.put("done", Math.min(done, target));
                     state.put("bytes", bytes);
                     Store.saveState(this, key, state);
-                    notifyFinal("下载中断", friendly(last), false);
+                    notifyFinal("下载中断", lastErr.get(), false);
                     return;
                 }
-                continue;
+                paused = PAUSED.contains(key);
             }
-            try {
-                new JSONObject(body);
-            } catch (Exception e) {
-                consecutiveErrors++;
-                continue;
-            }
-            consecutiveErrors = 0;
-            Store.saveChapter(this, key, i, body);
-            done++;
-            bytes += body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
-            state.put("done", Math.min(done, target));
-            state.put("bytes", bytes);
-            Store.saveState(this, key, state);
-
-            long now = System.currentTimeMillis();
-            if (now - lastNotif > 900) {
-                lastNotif = now;
-                updateNotification(title, "已下载 " + done + " / " + target + " 章", true, done, target);
-            }
-            try { Thread.sleep(ApiClient.relayActive() ? 2200L : 120L); } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
-                return;
-            }
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            return;
         }
 
         if (CANCELLED.contains(key)) return;
+        paused = paused || PAUSED.contains(key);
         state.put("status", paused ? "paused" : "done");
         state.put("done", Math.min(done, target));
         state.put("bytes", bytes);

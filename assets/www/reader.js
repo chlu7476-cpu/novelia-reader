@@ -895,7 +895,7 @@
       + '<div class="r-actions"><button data-act="bookmark">' + (isBookmarked() ? '移除书签' : '添加书签') + '</button>'
       + '<button data-act="bookmarks">书签列表</button><button data-act="speak">' + (speaking ? '停止朗读' : '朗读本章') + '</button></div>'
       + '<div class="r-actions"><button data-act="search-chapter">章节内搜索</button><button data-act="copy-chapter">复制本章</button></div>'
-      + '<div class="r-actions"><button data-act="download-all">下载整本</button><button data-act="share">分享作品</button></div>' 
+      + '<div class="r-actions"><button data-act="download-all">下载整本</button><button data-act="share">分享作品</button><button data-act="detail">作品详情</button></div>' 
       + '<div class="r-actions" style="margin-top:8px"><button class="primary" data-act="close-sheet">完成</button></div>';
   }
   function openSettings() {
@@ -1051,6 +1051,13 @@
     const act = el.getAttribute('data-act');
     switch (act) {
       case 'back': goBack(); break;
+      case 'detail': {
+        if (isLocal) { toast('本地导入书籍没有在线详情页'); break; }
+        try { saveProgress(); } catch (e) {}
+        const hash = isWenku ? ('#/wenku/' + enc(novel)) : ('#/book/' + enc(provider) + '/' + enc(novel));
+        location.href = 'index.html' + hash;
+        break;
+      }
       case 'toc': openToc(); break;
       case 'settings': openSettings(); break;
       case 'prev': prevPage(); break;

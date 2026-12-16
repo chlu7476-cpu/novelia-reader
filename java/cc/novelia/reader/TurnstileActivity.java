@@ -50,19 +50,19 @@ public class TurnstileActivity extends Activity {
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFFF5F7F4);
+        root.setBackgroundColor(0xFFF5F5F5);
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(10), 0, dp(10), 0);
-        bar.setBackgroundColor(0xFFF5F7F4);
+        bar.setBackgroundColor(0xFFF5F5F5);
         bar.setElevation(dp(3));
 
         TextView close = new TextView(this);
         close.setText("‹");
         close.setTextSize(30);
-        close.setTextColor(0xFF1F7A4D);
+        close.setTextColor(0xFF4284F5);
         close.setGravity(Gravity.CENTER);
         close.setOnClickListener(v -> cancel());
         bar.addView(close, new LinearLayout.LayoutParams(dp(42), dp(52)));
@@ -94,8 +94,8 @@ public class TurnstileActivity extends Activity {
             });
             root.requestApplyInsets();
         }
-        getWindow().setStatusBarColor(0xFFF5F7F4);
-        getWindow().setNavigationBarColor(0xFFF5F7F4);
+        getWindow().setStatusBarColor(0xFFF5F5F5);
+        getWindow().setNavigationBarColor(0xFFF5F5F5);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
 
@@ -139,7 +139,7 @@ public class TurnstileActivity extends Activity {
             @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 // Keep only the Turnstile widget visible; the native form handles the rest.
-                view.evaluateJavascript("(function(){try{var w=document.querySelector('form [aria-busy]');if(w){for(var n=w;n&&n!==document.body;n=n.parentElement){var p=n.parentElement;if(!p)break;for(var i=0;i<p.children.length;i++){if(p.children[i]!==n)p.children[i].style.setProperty('display','none','important');}p.style.cssText='display:block;margin:0;padding:0;min-height:0;height:auto;max-width:none;width:100%';}document.body.style.background='#f5f7f4';}}catch(e){}})()", null);
+                view.evaluateJavascript("(function(){try{var w=document.querySelector('form [aria-busy]');if(w){for(var n=w;n&&n!==document.body;n=n.parentElement){var p=n.parentElement;if(!p)break;for(var i=0;i<p.children.length;i++){if(p.children[i]!==n)p.children[i].style.setProperty('display','none','important');}p.style.cssText='display:block;margin:0;padding:0;min-height:0;height:auto;max-width:none;width:100%';}document.body.style.background='#f5f5f5';}}catch(e){}})()", null);
             }
         });
         webView.setWebChromeClient(new WebChromeClient());

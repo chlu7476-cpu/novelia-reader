@@ -94,6 +94,13 @@
     if (n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + '万';
     return String(n);
   }
+  function fmtDate(sec) {
+    sec = Number(sec) || 0;
+    if (!sec) return '';
+    const d = new Date(sec > 1e12 ? sec : sec * 1000);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
   function fmtBytes(n) {
     n = Number(n) || 0;
     if (n >= 1024 * 1024 * 1024) return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
@@ -129,57 +136,40 @@
     return Array.from(t)[0] || 'N';
   }
   const PALETTES = [
-    ['#173f2c', '#2d8a5e'], ['#203a4a', '#3d7f93'], ['#3b2a1e', '#a46d3d'],
-    ['#2d2140', '#745a9c'], ['#3b1f26', '#9b4d5c'], ['#1f3a36', '#4d8f86'],
-    ['#33301b', '#8e8540'], ['#2a2a33', '#666a86']
+    ['#1F5C8B', '#3E8BBD'], ['#3B5B92', '#6F8FC9'], ['#5B3F7E', '#8B6BB5'],
+    ['#823954', '#BC6A87'], ['#6E4526', '#AF7443'], ['#2C6257', '#4F9B8A'],
+    ['#59552D', '#90894C'], ['#3B3C55', '#6C6F96'], ['#7E4232', '#BD7360'],
+    ['#285B74', '#5095B8']
   ];
   function coverHtml(title, opts) {
     opts = opts || {};
     const p = PALETTES[hashStr(title) % PALETTES.length];
-    return '<div class="cover ' + (opts.lg ? 'lg' : '') + '" style="--ca:' + p[0] + ';--cb:' + p[1] + '">'
-      + '<span class="cat">' + esc(opts.cat || 'NOVEL') + '</span>'
-      + '<span class="initial">' + esc(initialOf(title)) + '</span></div>';
+    const t = String(title || '').trim();
+    const short = t.length > 22 ? t.slice(0, 22) + '…' : t;
+    const cat = opts.cat || 'NOVEL';
+    const img = opts.cover ? '<img class="cover-img" src="' + esc(opts.cover) + '" alt="" loading="lazy" onerror="this.remove();this.parentNode.classList.remove(\'has-img\')">' : '';
+    return '<div class="cover ' + (opts.lg ? 'lg' : '') + (opts.cover ? ' has-img' : '') + '" style="--ca:' + p[0] + ';--cb:' + p[1] + '">'
+      + img
+      + '<span class="cat">' + esc(cat) + '</span>'
+      + '<span class="cover-title">' + esc(short) + '</span>'
+      + '<span class="cover-mark">' + esc(initialOf(title)) + '</span></div>';
   }
 
-  const ICONS = {
-    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/>',
-    home: '<path d="M3 10.6 12 3l9 7.6"/><path d="M5 9.8V21h14V9.8"/><path d="M9.5 21v-6h5v6"/>',
-    shelf: '<path d="M6.5 3h11A1.5 1.5 0 0 1 19 4.5V21l-7-4.4L5 21V4.5A1.5 1.5 0 0 1 6.5 3Z"/>',
-    download: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
-    dlcircle: '<circle cx="12" cy="12" r="9"/><path d="M12 7v7"/><path d="m8.5 11 3.5 3.5 3.5-3.5"/>',
-    settings: '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.2" fill="var(--surface)"/><circle cx="15" cy="17" r="2.2" fill="var(--surface)"/>',
-    back: '<path d="m15 5-7 7 7 7"/>',
-    right: '<path d="m9 5 7 7-7 7"/>',
-    down: '<path d="m6 9 6 6 6-6"/>',
-    refresh: '<path d="M20 11a8 8 0 1 0-2.4 5.7"/><path d="M20 4v7h-7"/>',
-    play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
-    bookmark: '<path d="M6.5 3h11A1.5 1.5 0 0 1 19 4.5V21l-7-4.4L5 21V4.5A1.5 1.5 0 0 1 6.5 3Z"/>',
-    bookmarkFill: '<path d="M6.5 3h11A1.5 1.5 0 0 1 19 4.5V21l-7-4.4L5 21V4.5A1.5 1.5 0 0 1 6.5 3Z" fill="currentColor"/>',
-    trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 14h10l1-14"/><path d="M10 11v6M14 11v6"/>',
-    pause: '<path d="M8 5v14M16 5v14"/>',
-    check: '<path d="m5 12 5 5L20 6"/>',
-    share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
-    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/>',
-    wifi: '<path d="M3 9a15 15 0 0 1 18 0"/><path d="M6.5 12.5a10 10 0 0 1 11 0"/><path d="M10 16a5 5 0 0 1 4 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/>',
-    external: '<path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
-    list: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.1M3.5 12h.1M3.5 18h.1"/>',
-    type: '<path d="M4 6V4h16v2M12 4v16M8 20h8"/>',
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    heart: '<path d="M20.8 8.6a5.1 5.1 0 0 0-8.8-2.9 5.1 5.1 0 0 0-8.8 2.9c0 5.4 8.8 10.4 8.8 10.4s8.8-5 8.8-10.4Z"/>',
-    moon: '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>',
-    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-    folder: '<path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/>',
-    cloud: '<path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9Z"/>',
-    alert: '<path d="M12 4 2.8 20h18.4Z"/><path d="M12 9v5M12 17v.1"/>',
-    x: '<path d="m6 6 12 12M18 6 6 18"/>',
-    edit: '<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17Z"/><path d="M14 6l3 3"/>',
-    star: '<path d="m12 3 2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.8L6.6 19.6l1-6L3.3 9.4l6-.9Z" fill="currentColor" stroke="none"/>',
-    book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v18H6.5A2.5 2.5 0 0 0 4 23V5.5Z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v18h4.5A2.5 2.5 0 0 1 20 23V5.5Z"/>',
-    user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
-    forum: '<path d="M21 12a8 8 0 0 1-8 8H6l-3 2 1.2-4.2A8 8 0 1 1 21 12Z"/><path d="M8 11h8M8 14h5"/>'
+  const ICON_MAP = {
+    search: ['search', 0], home: ['home', 0], shelf: ['bookmarks', 0], download: ['download', 0],
+    dlcircle: ['download_for_offline', 0], settings: ['settings', 0], back: ['arrow_back', 0],
+    right: ['chevron_right', 0], down: ['expand_more', 0], up: ['expand_less', 0], refresh: ['refresh', 0],
+    play: ['play_arrow', 1], bookmark: ['bookmark', 0], bookmarkFill: ['bookmark', 1],
+    trash: ['delete', 0], pause: ['pause', 0], check: ['check', 0], share: ['share', 0],
+    info: ['info', 0], wifi: ['wifi', 0], external: ['open_in_new', 0], list: ['view_list', 0],
+    type: ['text_fields', 0], clock: ['schedule', 0], heart: ['favorite', 1], moon: ['dark_mode', 0],
+    sun: ['light_mode', 0], folder: ['folder', 0], cloud: ['cloud', 0], alert: ['warning', 0],
+    x: ['close', 0], edit: ['edit', 0], star: ['star', 1], book: ['menu_book', 0],
+    user: ['person', 0], forum: ['forum', 0], grid: ['grid_view', 0], spine: ['auto_stories', 0], filter: ['tune', 0], tag: ['sell', 0], adult: ['18_up_rating', 0], forward: ['arrow_forward', 0]
   };
   function icon(name, cls) {
-    return '<svg class="' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
+    const it = ICON_MAP[name] || ['help', 0];
+    return '<span class="msym' + (it[1] ? ' msym-fill' : '') + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + it[0] + '</span>';
   }
 
   /* ------------------------------------------------------------------ *
@@ -290,7 +280,7 @@
    * ------------------------------------------------------------------ */
   const state = {
     route: { name: 'home', seg: [], query: new URLSearchParams() },
-    home: { provider: 'syosetu', items: [], page: 0, pageCount: 1, loading: false, error: '', done: false, started: false },
+    home: { provider: 'syosetu', feed: loadJSON('nr.homeFeed', 'update') || 'update', items: [], page: 0, pageCount: 1, loading: false, error: '', done: false, started: false },
     wenku: { items: [], page: 0, pageCount: 1, level: 0, query: '', loading: false, error: '', started: false },
     wenkuBook: null, wenkuBookId: '', wenkuLoading: false, wenkuError: '',
     search: { q: '', provider: 'all', tags: [], sort: 0, type: 0, translate: 0, items: [], page: 0, pageCount: 1, loading: false, error: '', done: false, ran: false },
@@ -305,6 +295,8 @@
     bookError: '',
     tocLimit: 120,
     tocQuery: '',
+    tocCollapsed: false,
+    tocGroupsOpen: {},
     downloads: [],
     commentPreview: { key: '', total: 0, items: [], loading: false, error: '', loaded: false },
     comments: { key: '', items: [], page: 0, total: 0, loading: false, error: '', done: false },
@@ -326,6 +318,8 @@
     appUpdate: { checking: false },
     pendingUpdate: null,
     shelfFilter: { q: '', status: 'all', cat: 'all', tag: 'all', sort: 'recent' },
+    shelfView: ['list', 'spine'].indexOf(loadJSON('nr.shelfView', 'grid')) >= 0 ? loadJSON('nr.shelfView', 'grid') : 'grid',
+    shelfSpine: 0,
     shelfManage: false,
     shelfSelected: new Set(),
     dlManage: false,
@@ -364,7 +358,7 @@
     if (r.name === 'home') {
       if (!state.home.started && !state.home.items.length) {
         try {
-          const ck = 'nr.home.' + (state.r18 ? 2 : 1) + '.' + state.home.provider;
+          const ck = 'nr.home.' + (state.r18 ? 2 : 1) + '.' + state.home.provider + '.' + (state.home.feed || 'update');
           const c = loadJSON(ck, null);
           if (c && Array.isArray(c.items) && c.items.length) {
             state.home.items = c.items;
@@ -393,7 +387,7 @@
       if (r.seg[1]) loadForumPost(r.seg[1]);
       else loadForum(0);
     }
-    render();
+    renderWithTransition();
     if (!state.booted) {
       state.booted = true;
       setTimeout(() => {
@@ -405,6 +399,8 @@
 
   function render() {
     applyTheme();
+    const loadingNow = !!(state.home.loading || state.wenku.loading || state.wenkuLoading || state.search.loading || state.bookLoading || state.forum.loading || state.forum.postLoading);
+    document.body.classList.toggle('is-loading', loadingNow);
     if (state.locked) {
       app.innerHTML = lockView();
       return;
@@ -422,18 +418,50 @@
     else if (r.name === 'forum') view = r.seg[1] ? forumPostView() : forumView();
     else view = homeView();
     const renderKey = r.name + '|' + JSON.stringify(r.seg || []);
-    if (state.lastRenderKey !== renderKey) {
+    const routeChanged = state.lastRenderKey !== renderKey;
+    let useMotion = false;
+    if (routeChanged) {
       state.lastRenderKey = renderKey;
-      app.classList.remove('route-anim');
-      void app.offsetWidth;
-      app.classList.add('route-anim');
-      clearTimeout(state.routeAnimTimer);
-      state.routeAnimTimer = setTimeout(() => app.classList.remove('route-anim'), 520);
+      if (!state.usingVT) {
+        const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (window.Motion && typeof window.Motion.animate === 'function' && !reduce) {
+          useMotion = true;
+        } else {
+          app.classList.remove('route-anim');
+          void app.offsetWidth;
+          app.classList.add('route-anim');
+          clearTimeout(state.routeAnimTimer);
+          state.routeAnimTimer = setTimeout(() => app.classList.remove('route-anim'), 500);
+        }
+      }
       try { window.scrollTo(0, 0); } catch (e) {}
     }
     app.innerHTML = view.html;
-    if (view.tab) app.insertAdjacentHTML('beforeend', tabbar(view.tab));
+    if (view.tab) {
+      app.insertAdjacentHTML('beforeend', tabbar(view.tab));
+      const inner = app.querySelector('.tabbar-inner');
+      if (inner) {
+        const target = inner.getAttribute('data-tab-target') || '0%';
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          try { inner.style.setProperty('--tab-x', target); } catch (e) {}
+        }));
+      }
+    }
     else app.insertAdjacentHTML('beforeend', '');
+    if (app.querySelector('#iso-stage')) initSpineView();
+    if (useMotion) {
+      const pageEl = app.querySelector('.page');
+      if (pageEl) {
+        try {
+          window.Motion.animate(pageEl, { opacity: [0, 1], y: [10, 0] }, { duration: 0.32, ease: [0.2, 0, 0, 1] });
+        } catch (e) {}
+      }
+    }
+  }
+
+  function renderWithTransition() {
+    // Keep transitions on the lightweight compositor path; avoid View Transition snapshots on low-end WebViews.
+    render();
   }
 
   function applyTheme() {
@@ -442,7 +470,7 @@
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     document.body.classList.toggle('simple-mode', !!settings.simpleMode);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#0f1511' : '#f5f7f4');
+    if (meta) meta.setAttribute('content', dark ? '#111318' : '#F5F5F5');
     if (native && typeof native.setDark === 'function') {
       try { native.setDark(dark); } catch (e) {}
     }
@@ -495,28 +523,32 @@
     const logo = opts.logo ? '<div class="logo">N</div>' : '';
     const title = opts.title ? '<div class="page-title">' + esc(opts.title) + (opts.sub ? '<small>' + esc(opts.sub) + '</small>' : '') + '</div>' : '';
     const brand = opts.brand ? '<div class="brand"><b>Novelia</b><span>轻小说机翻阅读器</span></div>' : '';
-    const brandHit = (logo || brand) ? '<a class="brand-home" href="home.html" aria-label="首页">' + logo + brand + '</a>' : '';
+    const brandHit = (logo || brand) ? '<a class="brand-home" href="#/home" aria-label="首页">' + logo + brand + '</a>' : '';
     return '<header class="topbar' + (opts.plain ? ' plain' : '') + '">' + back + brandHit + title
       + '<div class="top-actions">' + (opts.actions || '') + '</div></header>';
   }
   function tabbar(active) {
     const running = state.downloads.some(d => d.status === 'downloading');
     const items = [
-      ['home', '首页', 'home'],
-      ['wenku', '文库', 'book'],
       ['shelf', '书架', 'shelf'],
-      ['downloads', '下载', 'dlcircle'],
+      ['home', '最新', 'home'],
+      ['wenku', '文库', 'book'],
       ['settings', '我的', 'settings']
     ];
-    return '<nav class="tabbar"><div class="tabbar-inner">' + items.map(it => {
-      const badge = it[0] === 'downloads' && running ? '<span class="badge"></span>' : '';
-      const href = it[0] === 'home' ? 'home.html' : ('#/' + it[0]);
+    const idx = Math.max(0, items.findIndex(it => it[0] === active));
+    const prev = state.lastTabIndex;
+    state.lastTabIndex = idx;
+    const from = prev == null ? idx : prev;
+    return '<nav class="tabbar"><div class="tabbar-inner" data-tab-target="' + (idx * 100) + '%" style="--tab-x:' + (from * 100) + '%">'
+      + '<span class="tab-indicator" aria-hidden="true"></span>' + items.map(it => {
+      const badge = it[0] === 'settings' && running ? '<span class="badge"></span>' : '';
+      const href = '#/' + it[0];
       return '<a class="tab ' + (active === it[0] ? 'active' : '') + '" href="' + href + '">'
         + icon(it[2]) + '<span>' + it[1] + '</span>' + badge + '</a>';
     }).join('') + '</div></nav>';
   }
-  function shell(content, tab) {
-    return '<div class="page' + (tab ? '' : ' no-nav') + '">' + content + '</div>';
+  function shell(content, tab, cls) {
+    return '<div class="page' + (tab ? '' : ' no-nav') + (cls ? ' ' + cls : '') + '">' + content + '</div>';
   }
 
   /* ------------------------------------------------------------------ *
@@ -811,7 +843,6 @@
   }
   function homeView() {
     const h = state.home;
-    const cont = latestProgress();
     let listHtml = '';
     if (!h.started || (h.loading && h.items.length === 0)) {
       listHtml = skeletonRows(5) + '<div class="load-more"><button class="btn btn-sm btn-ghost" data-action="retry-home">重新加载</button></div>';
@@ -824,47 +855,32 @@
       if (h.loading) listHtml += '<div class="load-more"><span class="btn btn-sm btn-ghost"><span class="spin"></span> 加载中</span></div>';
       else listHtml += pageNavHtml('home', h.page, h.pageCount);
     }
-
-    const hero = '<section class="hero"><div class="kicker">AUTONOVEL READER</div>'
-      + '<h1>把机翻轻小说<br>装进口袋里。</h1>'
-      + '<p>发现、阅读、整本缓存。支持中文 / 日文 / 双语对照与离线书架。</p>'
-      + '<div class="hero-actions"><button class="btn btn-light" data-action="scroll-home">开始探索</button>'
-      + '<button class="btn btn-ghost-light" data-action="go" data-href="#/shelf">我的书架</button></div>'
-      + '<div class="stat-row"><div class="stat"><b>6</b><span>网络书源</span></div>'
-      + '<div class="stat"><b>∞</b><span>离线缓存</span></div><div class="stat"><b>3</b><span>阅读模式</span></div></div></section>';
-
     const searchPill = '<button class="search-pill" data-action="go-search">' + icon('search')
-      + '<span>搜索作品、作者或关键词</span><span class="hint">搜索</span></button>';
+      + '<span>搜索全站小说、作者或关键词</span></button>';
+    const feed = h.feed || 'update';
+    const feeds = [['update', '最近更新'], ['popular', '人气推荐'], ['completed', '完结精品']];
+    const tabs = '<div class="feed-tabs">' + feeds.map(f =>
+      '<button class="feed-tab ' + (feed === f[0] ? 'active' : '') + '" data-action="home-feed" data-feed="' + f[0] + '">' + f[1] + '</button>'
+    ).join('') + '</div>';
+    const sourceRow = '<div class="source-row">'
+      + '<button class="source-trigger" data-action="open-source-sheet">' + icon('book')
+      + '<span>' + esc(PROVIDERS[h.provider].label) + (state.r18 ? ' · R18' : '') + '</span>' + icon('down') + '</button>'
+      + '<button class="icon-btn" data-action="refresh-home" aria-label="刷新">' + icon('refresh') + '</button></div>';
+    const content = searchPill + tabs + sourceRow
+      + '<div id="home-list">' + listHtml + '</div>';
 
-    const modules = '<div class="home-modules">'
-      + [['#/forum', '论坛', '讨论与回复', 'forum'], ['import-local', '本地导入', 'EPUB / TXT / SRT', 'folder'], ['#/stats', '阅读统计', '看看你的轨迹', 'star'], ['#/downloads', '下载管理', '缓存与导出', 'dlcircle']]
-        .map(m => '<button class="home-module" ' + (m[0].startsWith('#') ? ('data-action="go" data-href="' + m[0] + '"') : ('data-action="' + m[0] + '"')) + '>'
-          + '<div class="hm-icon">' + icon(m[3]) + '</div><div class="hm-copy"><b>' + m[1] + '</b><span>' + m[2] + '</span></div><div class="hm-arrow">' + icon('right') + '</div></button>').join('')
-      + '</div>';
-
-    const contHtml = cont ? '<a class="card" style="display:flex;align-items:center;gap:12px;margin-top:12px" href="javascript:void(0)" data-action="continue-reading">'
-      + '<div class="si" style="width:38px;height:38px;border-radius:12px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;flex:none">' + icon('play') + '</div>'
-      + '<div style="flex:1;min-width:0"><div style="font-size:9.5px;letter-spacing:1.2px;color:var(--faint)">继续阅读</div>'
-      + '<div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(cont.novelTitle || '上次阅读') + '</div>'
-      + '<div style="font-size:10px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(cont.title || '') + '</div></div>'
-      + '<div style="color:var(--faint)">' + icon('right') + '</div></a>' : '';
-
-    const chips = '<div class="chips">' + PROVIDER_ORDER.map(p =>
-      '<button class="chip ' + (h.provider === p ? 'active' : '') + '" data-action="provider" data-provider="' + p + '">' + PROVIDERS[p].label + '</button>'
-    ).join('') + r18Chip() + '</div>';
-
-    const content = topbar({
-      logo: true, brand: true,
-      actions: '<button class="icon-btn" data-action="refresh-home" aria-label="刷新">' + icon('refresh') + '</button>'
-        + '<button class="icon-btn" data-action="go-search" aria-label="搜索">' + icon('search') + '</button>'
-    }) + hero + searchPill + modules + contHtml
-      + '<div class="section-head"><h2>最近更新 <span class="sub">' + PROVIDERS[h.provider].label + (state.r18 ? ' · R18' : '') + '</span></h2>'
-      + '<button class="link" data-action="refresh-home">换一批 ' + icon('refresh') + '</button></div>'
-      + chips + '<div id="home-list">' + listHtml + '</div>';
-
-    return { html: shell(content, 'home'), tab: 'home' };
+    return { html: shell(content, 'home', 'screen-flush'), tab: 'home' };
   }
 
+  function showSourceSheet() {
+    const items = PROVIDER_ORDER.map(p => '<button class="opt ' + (state.home.provider === p ? 'active' : '') + '" data-action="provider" data-provider="' + p + '">'
+      + '<div class="radio"></div><div><b>' + esc(PROVIDERS[p].label) + '</b><span>' + esc(p) + '</span></div></button>').join('');
+    showSheet('<h2>选择书源</h2><p class="sheet-sub">切换作品来源站点；R18 需登录原站账号并确认成年。</p>'
+      + '<div class="opt-list">' + items + '</div>'
+      + '<div class="opt-list" style="margin-top:10px"><button class="opt ' + (state.r18 ? 'active' : '') + '" data-action="toggle-r18">'
+      + '<div class="radio"></div><div><b>R18 内容</b><span>' + (state.r18 ? '已开启' : '点击开启') + '</span></div></button></div>'
+      + '<div class="sheet-actions"><button class="btn btn-ghost btn-block" data-action="close-sheet">关闭</button></div>');
+  }
   async function loadHome(page) {
     const h = state.home;
     const target = typeof page === 'number' ? Math.max(0, page) : 0;
@@ -877,8 +893,11 @@
     h.error = '';
     if (state.route.name === 'home') render();
     try {
+      const feed = h.feed || 'update';
+      const feedSort = feed === 'popular' ? 1 : 0;
+      const feedType = feed === 'completed' ? 2 : 0;
       const base = 'novel?page=' + target + '&pageSize=15&level=' + (state.r18 ? 2 : 1)
-        + '&provider=' + encodePath(h.provider) + '&query=&sort=0&type=0&translate=0';
+        + '&provider=' + encodePath(h.provider) + '&query=&sort=' + feedSort + '&type=' + feedType + '&translate=0';
       const req = apiJson(base);
       const data = await Promise.race([
         req,
@@ -890,7 +909,7 @@
       h.page = target;
       h.error = '';
       if (target === 0) {
-        try { saveJSON('nr.home.' + (state.r18 ? 2 : 1) + '.' + h.provider, { items: h.items, pageCount: h.pageCount, at: Date.now() }); } catch (e) {}
+        try { saveJSON('nr.home.' + (state.r18 ? 2 : 1) + '.' + h.provider + '.' + (h.feed || 'update'), { items: h.items, pageCount: h.pageCount, at: Date.now() }); } catch (e) {}
       }
     } catch (e) {
       if (seq !== homeSeq) return;
@@ -905,20 +924,23 @@
     const p = item.providerId || '';
     const n = item.novelId || '';
     const title = item.titleZh || item.titleJp || '';
-    const hasZh = !!(item.titleZh && item.titleJp);
+    const providerLabel = (PROVIDERS[p] || {}).label || p;
     const tags = [];
-    if (item.type) tags.push('<span class="tag">' + esc(item.type) + '</span>');
+    if (item.type) tags.push('<span class="tag green">' + esc(item.type) + '</span>');
+    (item.keywords || []).slice(0, 4).forEach(k => tags.push('<span class="tag">' + esc(tagLabel(k)) + '</span>'));
     (item.attentions || []).slice(0, 2).forEach(a => tags.push('<span class="tag red">' + esc(a) + '</span>'));
-    if (item.sakura > 0) tags.push('<span class="tag green">Sakura ' + fmtNum(item.sakura) + '</span>');
-    else if (item.gpt > 0) tags.push('<span class="tag green">GPT ' + fmtNum(item.gpt) + '</span>');
+    if (item.sakura > 0) tags.push('<span class="tag">Sakura ' + fmtNum(item.sakura) + '</span>');
+    else if (item.gpt > 0) tags.push('<span class="tag">GPT ' + fmtNum(item.gpt) + '</span>');
+    const excerpt = item.titleZh && item.titleJp ? item.titleJp : '';
+    const date = fmtDate(item.updateAt);
     return '<a class="book-row" href="#/book/' + encodePath(p) + '/' + encodePath(n) + '">'
       + coverHtml(title, { cat: (PROVIDERS[p] || {}).short || p })
       + '<div class="book-main"><h3>' + esc(title) + '</h3>'
-      + (hasZh ? '<p class="jp">' + esc(item.titleJp) + '</p>' : '')
-      + '<div class="book-meta">' + tags.join('')
-      + '<span class="dim">' + fmtNum(item.total) + ' 章</span>'
-      + (item.updateAt ? '<span class="dim">· ' + relTime(item.updateAt) + '</span>' : '')
-      + '</div></div><div class="book-right">' + icon('right') + '</div></a>';
+      + (providerLabel ? '<div class="book-author">' + esc(providerLabel) + '</div>' : '')
+      + '<div class="book-meta">' + tags.join('') + '</div>'
+      + (excerpt ? '<div class="book-excerpt">' + esc(excerpt) + '</div>' : '')
+      + '<div class="book-footer"><span>' + fmtNum(item.total) + ' 章</span>' + (date ? '<span>' + date + '</span>' : '') + '</div>'
+      + '</div></a>';
   }
   function skeletonRows(n) {
     let s = '';
@@ -932,7 +954,7 @@
       + '<button class="btn btn-sm btn-danger" data-action="' + action + '">重试</button></div>';
   }
   function emptyState(iconName, title, desc, btn, action) {
-    return '<div class="empty"><div class="e-icon">' + icon(iconName) + '</div><h3>' + esc(title) + '</h3><p>' + esc(desc) + '</p>'
+    return '<div class="empty"><div class="e-icon animate__animated animate__zoomIn animate__faster">' + icon(iconName) + '</div><h3>' + esc(title) + '</h3><p>' + esc(desc) + '</p>'
       + (btn ? '<button class="btn btn-primary" data-action="' + action + '">' + esc(btn) + '</button>' : '') + '</div>';
   }
   function latestProgress() {
@@ -949,6 +971,19 @@
    *  Wenku (published volumes)
    * ------------------------------------------------------------------ */
   const WENKU_LEVELS = [[0, '全部'], [1, '轻小说'], [2, '轻文学'], [3, '文学'], [4, '非小说'], [5, 'R18 男性向'], [6, 'R18 女性向']];
+  function wenkuCategory(b) {
+    const lv = String((b && b.level) || '').trim();
+    if (lv === '轻文学' || lv === '文学' || lv === '非小说') return lv;
+    if (/R18/i.test(lv)) return lv;
+    if (lv && WENKU_LEVELS.some(x => x[1] === lv)) return lv;
+    return '轻小说';
+  }
+  function shelfItemProgress(item) {
+    if (!item) return {};
+    let p = progress[item.key];
+    if ((!p || !p.chapterId) && item.lastReaderKey && progress[item.lastReaderKey]) p = progress[item.lastReaderKey];
+    return p || {};
+  }
   function cleanVolumeTitle(id) {
     return String(id || '').replace(/\.epub$/i, '').replace(/\s*\([^)]*文庫\)\s*$/i, '').trim();
   }
@@ -992,14 +1027,13 @@
     else if (w.error && w.items.length === 0) body = errorCard(w.error, 'retry-wenku');
     else if (!w.items.length) body = emptyState('book', '没有找到文库书籍', '换个关键词或分级试试。', '刷新', 'retry-wenku');
     else body = '<div class="wenku-grid">' + w.items.map(wenkuCard).join('') + '</div>' + pageNavHtml('wenku', w.page, w.pageCount);
-    const content = topbar({ logo: true, brand: true, actions: '<a class="icon-btn" href="home.html" aria-label="首页">' + icon('home') + '</a><button class="icon-btn" data-action="go-search">' + icon('search') + '</button>' })
-      + '<div class="section-head"><h2>文库 <span class="sub">' + (w.query ? '搜索结果' : '出版轻小说') + '</span></h2>'
-      + '<button class="link" data-action="retry-wenku">' + icon('refresh') + ' 刷新</button></div>'
-      + '<div class="search-box" style="margin:0 0 4px">' + icon('search')
+    const content = '<div class="search-box" style="margin:0 0 4px">' + icon('search')
       + '<input id="wenku-search" placeholder="文库书名 / 作者" value="' + esc(w.query || '') + '">'
-      + '<button class="go" data-action="wenku-search">搜索</button></div>'
+      + '<button class="go" data-action="wenku-search" aria-label="搜索文库" title="搜索">' + icon('forward') + '</button></div>'
+      + '<div class="section-head home-head"><h2>文库 <span class="sub">' + (w.query ? '搜索结果' : '出版轻小说') + '</span></h2>'
+      + '<button class="link" data-action="retry-wenku">' + icon('refresh') + ' 刷新</button></div>'
       + levels + body;
-    return { html: shell(content, 'wenku'), tab: 'wenku' };
+    return { html: shell(content, 'wenku', 'screen-flush'), tab: 'wenku' };
   }
   async function loadWenkuBook(id) {
     if (!id) { navigate('#/wenku'); return; }
@@ -1060,8 +1094,49 @@
       }).join('');
     }
     const volCard = '<div class="card"><div class="card-title"><b>分卷</b><span>' + volumes.length + ' 卷 · EPUB 离线解析</span></div>' + volHtml + '</div>';
-    const web = '<button class="btn btn-ghost btn-block" data-action="wenku-web" data-id="' + esc(state.wenkuBookId) + '" style="margin-bottom:10px">在网页版查看</button>';
-    return { html: shell(back + '<div class="fade-in">' + hero + intro + volCard + web + '</div>', null), tab: null };
+    const shelfEntry = shelf.find(x => x.provider === 'wenku' && x.novel === state.wenkuBookId) || null;
+    const inShelf = !!shelfEntry;
+    const cat = wenkuCategory(b);
+    const actions = '<div class="wenku-actions detail-secondary">'
+      + '<button class="btn btn-ghost icon-round" data-action="wenku-toggle-shelf" data-id="' + esc(state.wenkuBookId) + '" aria-label="' + (inShelf ? '移出书架' : '加入书架') + '" title="' + (inShelf ? '移出书架（' + esc(shelfEntry.category || cat) + '）' : '加入书架 · ' + esc(cat)) + '">' + icon(inShelf ? 'bookmarkFill' : 'bookmark') + '</button>'
+      + '<button class="btn btn-ghost icon-round" data-action="wenku-web" data-id="' + esc(state.wenkuBookId) + '" aria-label="在网页版查看" title="在网页版查看">' + icon('external') + '</button>'
+      + '</div>';
+    return { html: shell(back + '<div class="fade-in">' + hero + actions + intro + volCard + '</div>', null), tab: null };
+  }
+  function wenkuToggleShelf(id) {
+    const b = state.wenkuBook;
+    if (!b || !id) return;
+    const idx = shelf.findIndex(x => x.provider === 'wenku' && x.novel === id);
+    if (idx >= 0) {
+      shelf.splice(idx, 1);
+      saveShelf();
+      toast('已从书架移除');
+      render();
+      return;
+    }
+    const cat = '文库';
+    if (categories.indexOf(cat) < 0) categories.push(cat);
+    const volumes = Array.isArray(b.volumeJp) ? b.volumeJp : [];
+    const first = volumes.find(v => Number(v.total) > 0) || volumes[0] || {};
+    const tr = Number(first.sakura) > 0 ? 'sakura' : (Number(first.gpt) > 0 ? 'gpt' : (Number(first.youdao) > 0 ? 'youdao' : 'sakura'));
+    const tags = (b.keywords || []).slice(0, 6);
+    if (b.imprint) tags.unshift(String(b.imprint));
+    shelf.unshift({
+      key: 'wenku_book__' + id, provider: 'wenku', novel: id,
+      title: b.titleZh || b.title || '文库书籍', titleJp: b.title || '',
+      author: (b.authors || []).join(' / '),
+      total: volumes.length, downloadable: volumes.length,
+      addedAt: Date.now(), status: 'reading', category: cat, tags: tags.filter(Boolean),
+      subscribe: false, autoDownload: false, newChapters: 0, updateAt: Date.now(),
+      cover: b.cover || '',
+      wenkuVolumes: volumes.map(v => ({ volumeId: v.volumeId, total: Number(v.total) || 0, sakura: Number(v.sakura) || 0, gpt: Number(v.gpt) || 0, youdao: Number(v.youdao) || 0 })),
+      wenkuVolume: first.volumeId || '',
+      wenkuTranslator: tr,
+      lastReaderKey: ''
+    });
+    saveShelf();
+    toast('已加入书架 · 文库');
+    render();
   }
   async function readWenkuVolume(id, vid, translator, title) {
     if (!id || !vid) return;
@@ -1072,6 +1147,15 @@
       try { meta = JSON.parse(raw); } catch (e) {}
       const key = meta._key || '';
       if (!key) throw new Error('没有生成缓存');
+      const entry = shelf.find(x => x.provider === 'wenku' && x.novel === id);
+      if (entry) {
+        entry.lastReaderKey = key;
+        entry.wenkuVolume = vid;
+        entry.wenkuTranslator = translator || 'sakura';
+        entry.status = 'reading';
+        entry.lastReadAt = Date.now();
+        saveShelf();
+      }
       closeSheet();
       openReader('wenku', id, '0', 0, title || meta.titleZh || '', key);
     } catch (e) {
@@ -1136,35 +1220,44 @@
       .map(t => tagPill({ tag: t, label: tagLabel(t) }, true)).join('');
     return '<div class="tag-search"><div class="tag-search-head"><b>按标签找书</b>'
       + '<button class="link" data-action="open-tag-sheet">全部标签 ' + icon('right') + '</button></div>'
-      + '<div class="tag-cloud">' + common + extras + '</div>'
+      + '<div class="tag-cloud tag-scroll">' + common + extras + '</div>'
       + (selected.length ? '<div class="tag-selected"><span>已选：' + selected.map(t => esc(tagLabel(t))).join(' + ') + '</span>'
         + '<button data-action="clear-tags">清除</button></div>' : '')
       + '</div>';
+  }
+  function showSearchFilters() {
+    const s = state.search;
+    const group = (title, arr, action, cur, keyName) => '<div class="filter-group"><b>' + title + '</b><div class="filter-options">'
+      + arr.map(x => '<button class="chip ' + (cur === x[1] ? 'active' : '') + '" data-action="' + action + '" ' + keyName + '="' + x[1] + '">' + x[0] + '</button>').join('')
+      + '</div></div>';
+    showSheet('<h2>搜索筛选</h2><p class="sheet-sub">选择后自动重新搜索。</p>'
+      + group('排序', [['更新', 0], ['点击', 1], ['相关', 2]], 'search-sort', s.sort, 'data-sort')
+      + group('类型', [['全部', 0], ['连载中', 1], ['已完结', 2], ['短篇', 3]], 'search-type', s.type, 'data-value')
+      + group('译本', [['全部', 0], ['GPT', 1], ['Sakura', 2]], 'search-translate', s.translate, 'data-value')
+      + '<div class="sheet-actions"><button class="btn btn-primary btn-block" data-action="close-sheet">完成</button></div>');
   }
   function searchView() {
     const s = state.search;
     const chips = ['all'].concat(PROVIDER_ORDER).map(p =>
       '<button class="chip ' + (s.provider === p ? 'active' : '') + '" data-action="search-provider" data-provider="' + p + '">'
       + (p === 'all' ? '全部书源' : PROVIDERS[p].label) + '</button>'
-    ).join('') + r18Chip();
-    const sortLabels = ['更新', '点击', '相关'];
-    const sortChips = '<div class="chips sort-chips"><span class="filter-label">排序</span>'
-      + sortLabels.map((label, i) => '<button class="chip ' + (s.sort === i ? 'active' : '') + '" data-action="search-sort" data-sort="' + i + '">' + label + '</button>').join('')
+    ).join('');
+    const filterCount = (Number(s.sort || 0) ? 1 : 0) + (Number(s.type || 0) ? 1 : 0) + (Number(s.translate || 0) ? 1 : 0);
+    const tools = '<div class="search-tools">'
+      + '<button class="tool-chip icon-only ' + (filterCount ? 'active' : '') + '" data-action="open-search-filters" aria-label="筛选" title="筛选">' + icon('filter')
+      + (filterCount ? '<span class="tool-badge">' + filterCount + '</span>' : '') + '</button>'
+      + '<button class="tool-chip icon-only ' + (s.tags.length ? 'active' : '') + '" data-action="open-tag-sheet" aria-label="标签筛选" title="标签筛选">' + icon('tag')
+      + (s.tags.length ? '<span class="tool-badge">' + s.tags.length + '</span>' : '') + '</button>'
+      + '<button class="tool-chip icon-only ' + (state.r18 ? 'active' : '') + '" data-action="toggle-r18" aria-label="R18 内容" title="R18 内容">' + icon('adult') + '</button>'
       + '</div>';
-    const filterChips = '<div class="search-filter-box">'
-      + '<div class="chips sort-chips"><span class="filter-label">类型</span>'
-      + [['全部', 0], ['连载中', 1], ['已完结', 2], ['短篇', 3]].map(x => '<button class="chip ' + (s.type === x[1] ? 'active' : '') + '" data-action="search-type" data-value="' + x[1] + '">' + x[0] + '</button>').join('')
-      + '</div>'
-      + '<div class="chips sort-chips"><span class="filter-label">译本</span>'
-      + [['全部', 0], ['GPT', 1], ['Sakura', 2]].map(x => '<button class="chip ' + (s.translate === x[1] ? 'active' : '') + '" data-action="search-translate" data-value="' + x[1] + '">' + x[0] + '</button>').join('')
-      + '</div></div>';
     const title = s.q || (s.tags.length ? s.tags.map(tagLabel).join(' + ') : '');
     let body = '';
     if (!s.q && !s.tags.length) {
       body = '<div class="card" style="margin-top:8px"><div class="card-title"><b>最近搜索</b><span>' + recent.length + ' 条</span></div>'
         + (recent.length ? '<div class="recent">' + recent.map(q => '<button class="chip" data-action="recent-search" data-q="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>'
-          : '<p style="font-size:11.5px;color:var(--faint);margin:8px 0 0">还没有搜索记录。试试「恋爱」「异世界」，或直接点上面的标签。</p>')
-        + '</div>' + emptyState('search', '找一本想读的书', '支持书名、作者、关键词；标签可多选组合。', '', '');
+          : '<p style="font-size:12px;color:var(--faint);margin:8px 0 0">还没有搜索记录。试试「恋爱」「异世界」，或点标签筛选。</p>')
+        + '</div>';
+      if (!recent.length) body += emptyState('search', '找一本想读的书', '支持书名、作者、关键词；标签可多选组合。', '', '');
     } else if (s.loading && s.items.length === 0) {
       body = '<div class="search-meta"><span>正在搜索「' + esc(title) + '」…</span></div>' + skeletonRows(5);
     } else if (s.error && s.items.length === 0) {
@@ -1178,13 +1271,13 @@
       else body += pageNavHtml('search', s.page, s.pageCount);
     }
     const content = topbar({
-      back: true, title: '搜索', sub: '书名 / 作者 / 标签',
-      actions: ''
+      back: true, title: '搜索', sub: '', actions: ''
     }) + '<div class="search-head"><div class="search-box">' + icon('search')
-      + '<input id="search-input" type="search" placeholder="书名 / 作者 / 关键词" value="' + esc(s.q) + '" autocomplete="off">'
-      + '<button class="go" data-action="submit-search">搜索</button></div></div>'
-      + '<div class="chips">' + chips + '</div>' + sortChips + filterChips + tagSection() + body;
-    return { html: shell(content, 'home'), tab: 'home' };
+      + '<input id="search-input" type="search" placeholder="搜索全站小说、作者或关键词" value="' + esc(s.q) + '" autocomplete="off">'
+      + '<button class="go" data-action="submit-search" aria-label="搜索" title="搜索">' + icon('forward') + '</button></div></div>'
+      + '<div class="chips search-scope">' + chips + '</div>'
+      + tools + tagSection() + body;
+    return { html: shell(content, null, 'screen-search'), tab: null };
   }
   function openTagSheet() {
     const s = state.search;
@@ -1293,31 +1386,33 @@
     const name = c.authorUsername || '匿名';
     const replies = c.replies && Array.isArray(c.replies.items) ? visibleComments(c.replies.items) : [];
     const replyCount = Number(c.replyCount || (c.replies && c.replies.total) || 0);
+    const palette = [['#D8E6FF', '#0B2960'], ['#D2ECF9', '#072B3A'], ['#F2DFCE', '#4A2C17'], ['#BEECE2', '#00201B'], ['#FFDCC2', '#462909'], ['#E4E9F2', '#44484F']];
+    const col = palette[hashStr(String(name)) % palette.length];
     let replyHtml = '';
     if (replies.length) {
       replyHtml = '<div class="comment-replies">' + replies.slice(0, compact ? 1 : 3).map(r =>
-        '<div class="reply-line"><b>' + esc(r.authorUsername || '') + '</b> ' + commentBody(r.content) + '</div>'
+        '<div class="reply-line"><b>' + esc(r.authorUsername || '') + '</b><span>' + commentBody(r.content) + '</span></div>'
       ).join('') + (replyCount > (compact ? 1 : 3) ? '<div class="reply-more">还有 ' + (replyCount - (compact ? 1 : 3)) + ' 条回复</div>' : '') + '</div>';
     } else if (replyCount > 0) {
       replyHtml = '<div class="comment-replies"><div class="reply-more">' + replyCount + ' 条回复</div></div>';
     }
-    return '<div class="comment-item' + (compact ? ' compact' : '') + '">'
-      + '<div class="avatar">' + esc(String(name).slice(0, 2).toUpperCase()) + '</div>'
-      + '<div class="comment-main"><div class="comment-head"><b>' + esc(name) + '</b><span>' + esc(commentTime(c.createdAt)) + '</span></div>'
+    return '<article class="comment-item' + (compact ? ' compact' : '') + '">'
+      + '<div class="avatar" style="background:' + col[0] + ';color:' + col[1] + '">' + esc(String(name).slice(0, 2).toUpperCase()) + '</div>'
+      + '<div class="comment-main"><div class="comment-head"><b>' + esc(name) + '</b><span class="comment-time">' + esc(commentTime(c.createdAt)) + '</span></div>'
       + '<div class="comment-content">' + commentBody(c.content) + '</div>' + replyHtml
-      + (!compact ? '<div class="comment-actions"><button data-action="comment-reply" data-id="' + c.id + '" data-user="' + esc(name) + '">回复</button></div>' : '')
-      + '</div></div>';
+      + (!compact ? '<div class="comment-actions"><button class="comment-reply-btn" data-action="comment-reply" data-id="' + c.id + '" data-user="' + esc(name) + '" aria-label="回复" title="回复">' + icon('forum') + '</button></div>' : '')
+      + '</div></article>';
   }
   function commentPreviewHtml() {
     const b = state.book;
     if (!b) return '';
     const key = commentKey(b._provider, b._novel);
     const p = state.commentPreview;
-    if (p.key !== key) return '<div class="comment-loading"><span class="spin"></span> 正在加载讨论…</div>';
-    if (p.loading) return '<div class="comment-loading"><span class="spin"></span> 正在加载讨论…</div>';
+    if (p.key !== key) return '<div class="comment-loading"><span class="spin"></span> 正在加载书评…</div>';
+    if (p.loading) return '<div class="comment-loading"><span class="spin"></span> 正在加载书评…</div>';
     if (p.error) return '<div class="comment-error">' + esc(p.error) + '<button data-action="retry-comment-preview">重试</button></div>';
-    if (!p.items.length) return '<div class="comment-empty">还没有人讨论，去网页版说两句。</div>';
-    return p.items.map(c => commentHtml(c, true)).join('');
+    if (!p.items.length) return '<div class="comment-empty">还没有书评，去网页版写一条吧。</div>';
+    return p.items.slice(0, 2).map(c => commentHtml(c, true)).join('');
   }
   async function loadCommentPreview(force) {
     const b = state.book;
@@ -1333,7 +1428,7 @@
       state.commentPreview = { key: key, total: Number(data.total) || 0, items: items, loading: false, error: '', loaded: true };
     } catch (e) {
       if (state.book !== b) return;
-      state.commentPreview = { key: key, total: 0, items: [], loading: false, error: e.message || '讨论加载失败', loaded: false };
+      state.commentPreview = { key: key, total: 0, items: [], loading: false, error: e.message || '书评加载失败', loaded: false };
     }
     updateCommentPreviewDom();
   }
@@ -1348,18 +1443,18 @@
       count.textContent = state.commentPreview.total ? fmtNum(state.commentPreview.total) + ' 条' : (state.commentPreview.loading ? '加载中' : '0 条');
     }
     const more = $('#comment-more');
-    if (more) more.textContent = state.commentPreview.total ? ('查看全部 ' + fmtNum(state.commentPreview.total) + ' 条讨论') : '查看全部讨论';
+    if (more) more.textContent = state.commentPreview.total ? ('查看全部 ' + fmtNum(state.commentPreview.total) + ' 条书评') : '查看全部书评';
   }
   function commentComposerHtml() {
     loadAuth();
     if (!state.auth.loggedIn) {
-      return '<div class="comment-login-hint">登录原站账号后可直接发评论<button data-action="open-login">登录</button></div>';
+      return '<div class="comment-login-hint">登录原站账号后可直接发表书评<button data-action="open-login">登录</button></div>';
     }
     const reply = state.commentRoot > 0;
     return '<div class="comment-compose"><textarea id="comment-input" rows="2" maxlength="4000" placeholder="'
-      + (reply ? '回复 ' + esc(state.commentReplyName || '') + '…' : '说点什么…') + '"></textarea>'
+      + (reply ? '回复 ' + esc(state.commentReplyName || '') + '…' : '写一条书评…') + '"></textarea>'
       + '<div class="compose-row"><span class="compose-hint" id="compose-hint">'
-      + (reply ? '回复 ' + esc(state.commentReplyName || '') + ' <button data-action="cancel-reply">取消</button>' : '评论会提交到原站论坛')
+      + (reply ? '回复 ' + esc(state.commentReplyName || '') + ' <button data-action="cancel-reply">取消</button>' : '书评会提交到原站论坛')
       + '</span><button class="compose-send" id="comment-send" data-action="send-comment">发送</button></div></div>';
   }
   function updateComposer() {
@@ -1368,7 +1463,7 @@
     wrap.innerHTML = commentComposerHtml();
   }
   function commentSheetHtml() {
-    return '<h2>讨论</h2><p class="sheet-sub"><span id="comment-total">' + (state.comments.total ? fmtNum(state.comments.total) + ' 条' : '') + '</span> · 评论来自原站论坛</p>'
+    return '<h2>书评</h2><p class="sheet-sub"><span id="comment-total">' + (state.comments.total ? fmtNum(state.comments.total) + ' 条' : '') + '</span> · 书评来自原站论坛</p>'
       + '<div id="comment-compose-wrap">' + commentComposerHtml() + '</div>'
       + '<div id="comment-list"></div><div id="comment-footer"></div>';
   }
@@ -1408,7 +1503,7 @@
         return;
       }
     } catch (e) {
-      state.comments.error = e.message || '讨论加载失败';
+      state.comments.error = e.message || '书评加载失败';
       state.comments.items = [];
     }
     state.comments.loading = false;
@@ -1433,11 +1528,11 @@
     if (!list) return;
     const c = state.comments;
     if (c.loading && c.items.length === 0) {
-      list.innerHTML = '<div class="comment-loading"><span class="spin"></span> 正在加载讨论…</div>';
+      list.innerHTML = '<div class="comment-loading"><span class="spin"></span> 正在加载书评…</div>';
     } else if (c.error && c.items.length === 0) {
       list.innerHTML = '<div class="comment-error">' + esc(c.error) + '<button data-action="retry-comment-list">重试</button></div>';
     } else if (c.items.length === 0) {
-      list.innerHTML = '<div class="comment-empty">还没有人讨论，去网页版说两句。</div>';
+      list.innerHTML = '<div class="comment-empty">还没有书评，去网页版写一条吧。</div>';
     } else {
       list.innerHTML = c.items.map(x => commentHtml(x, false)).join('');
     }
@@ -1450,8 +1545,8 @@
       footer.innerHTML = (c.error && c.items.length ? '<div class="comment-error">' + esc(c.error) + '<button data-action="retry-comment-list">重试</button></div>' : '')
         + commentPagerHtml(c)
         + (c.loading ? '<div class="comment-loading" style="padding:8px"><span class="spin"></span> 加载中…</div>' : '')
-        + '<button class="btn btn-ghost btn-block" data-action="comment-web" data-url="' + esc(url) + '">在网页版查看 / 管理评论</button>'
-        + '<div class="note" style="text-align:center">评论提交到原站论坛；发布权限和频率由原站账号决定。</div>';
+        + '<button class="btn btn-ghost btn-block" data-action="comment-web" data-url="' + esc(url) + '">在网页版查看 / 管理书评</button>'
+        + '<div class="note" style="text-align:center">书评提交到原站论坛；发布权限和频率由原站账号决定。</div>';
     }
   }
 
@@ -1482,6 +1577,8 @@
     state.bookError = '';
     state.tocLimit = 120;
     state.tocQuery = '';
+    state.tocCollapsed = false;
+    state.tocGroupsOpen = {};
     state.dlChoiceSet = false;
     state.dlChoice = 0;
     render();
@@ -1536,34 +1633,55 @@
     tags.push('<span class="tag green">' + (PROVIDERS[ref.provider] ? PROVIDERS[ref.provider].label : ref.provider) + '</span>');
     const author = (b.authors || []).map(a => a && a.name).filter(Boolean).join(' / ') || '佚名';
     const coverTitle = b.titleZh || b.titleJp || '?';
+    const heroTags = [];
+    heroTags.push('<span class="tag green">' + esc(PROVIDERS[ref.provider] ? PROVIDERS[ref.provider].label : ref.provider) + '</span>');
+    (b.attentions || []).forEach(a => heroTags.push('<button class="tag red" data-action="tag-jump" data-tag="' + esc(a) + '">' + esc(a) + '</button>'));
+    (b.keywords || []).slice(0, 6).forEach(k => heroTags.push('<button class="tag" data-action="tag-jump" data-tag="' + esc(k) + '">#' + esc(k) + '</button>'));
+    const updateText = b.updateAt ? (' · 更新于 ' + relTime(b.updateAt)) : '';
     const hero = '<section class="book-hero">' + coverHtml(coverTitle, { lg: true, cat: (PROVIDERS[ref.provider] || {}).short || ref.provider })
-      + '<div class="bh-main"><h1>' + esc(coverTitle) + '</h1>'
+      + '<div class="bh-main"><div class="badges bh-top-tags">' + heroTags.slice(0, 2).join('') + '</div>'
+      + '<h1>' + esc(coverTitle) + '</h1>'
       + (b.titleJp && b.titleZh ? '<p class="jp-title">' + esc(b.titleJp) + '</p>' : '')
-      + '<div class="author">' + icon('edit') + '<span>' + esc(author) + '</span></div>'
-      + '<div class="badges">' + tags.join('') + '</div></div></section>';
+      + '<div class="author"><span>作者：</span><b>' + esc(author) + '</b></div>'
+      + '<div class="bh-meta">全文 ' + fmtNum(b.totalCharacters) + ' 字' + updateText + '</div>'
+      + '<div class="badges bh-keyword-tags">' + heroTags.slice(2).join('') + '</div></div></section>';
     const stats = '<div class="stats-grid">'
       + '<div><b>' + fmtNum(toc.length) + '</b><span>章节</span></div>'
       + '<div><b>' + fmtNum(b.totalCharacters) + '</b><span>字数</span></div>'
       + '<div><b>' + fmtNum(b.points) + '</b><span>热度</span></div>'
       + '<div><b>' + fmtNum(Math.max(b.sakura || 0, b.gpt || 0, b.youdao || 0)) + '</b><span>已译</span></div></div>';
-    const actions = '<div class="action-row">'
-      + '<button class="btn btn-primary" data-action="read" data-index="' + readIndex + '">' + icon('play') + readLabel + '</button>'
-      + '<button class="btn btn-ghost" data-action="' + (dlDone ? 'read-dl' : 'download-sheet') + '" data-key="' + esc(key) + '">' + icon(dlDone ? 'play' : 'download') + dlLabel + '</button>'
-      + '<button class="btn btn-ghost icon-only" data-action="toggle-shelf" aria-label="收藏">' + icon(inShelf ? 'bookmarkFill' : 'bookmark') + '</button>'
+    const readPct = prog && typeof prog.percent === 'number' ? ' · ' + Math.round(Math.max(0, Math.min(1, prog.percent)) * 100) + '%' : '';
+    const actions = '<div class="detail-cta">'
+      + '<button class="btn btn-primary btn-block" data-action="read" data-index="' + readIndex + '">' + icon('play') + readLabel + readPct + '</button>'
+      + '</div>'
+      + '<div class="action-row detail-secondary">'
+      + '<button class="btn btn-ghost icon-round" data-action="toggle-shelf" aria-label="' + (inShelf ? '已在书架' : '加入书架') + '" title="' + (inShelf ? '已在书架' : '加入书架') + '">' + icon(inShelf ? 'bookmarkFill' : 'bookmark') + '</button>'
+      + '<button class="btn btn-ghost icon-round" data-action="' + (dlDone ? 'read-dl' : 'download-sheet') + '" data-key="' + esc(key) + '" aria-label="' + dlLabel + '" title="' + dlLabel + '">' + icon(dlDone ? 'play' : 'download') + '</button>'
       + '</div>';
     const intro = b.introductionZh || b.introductionJp || '暂无简介。';
     const introCard = '<div class="card"><div class="card-title"><b>简介</b><span>' + esc(b.type || '') + '</span></div>'
       + '<div class="intro" id="intro-text">' + esc(intro) + '</div>'
-      + '<button class="intro-toggle" data-action="intro-toggle">展开全部</button></div>';
-    const commentCard = '<div class="card" id="comment-card"><div class="card-title"><b>讨论</b><span id="comment-count">'
+      + '<button class="intro-toggle" data-action="intro-toggle" aria-label="展开全部简介" title="展开全部">' + icon('down') + '</button></div>';
+    const commentCard = '<div class="card" id="comment-card"><div class="card-title"><b>书评</b><span id="comment-count">'
       + (state.commentPreview.key === key && state.commentPreview.total ? fmtNum(state.commentPreview.total) + ' 条' : '')
       + '</span></div><div id="comment-preview">' + commentPreviewHtml() + '</div>'
       + '<button class="btn btn-ghost btn-block" id="comment-more" data-action="open-comments" style="margin-top:10px">'
-      + (state.commentPreview.key === key && state.commentPreview.total ? '查看全部 ' + fmtNum(state.commentPreview.total) + ' 条讨论' : '查看全部讨论')
+      + (state.commentPreview.key === key && state.commentPreview.total ? '查看全部 ' + fmtNum(state.commentPreview.total) + ' 条书评' : '查看全部书评')
       + '</button></div>';
-    const tocHtml = '<div class="card"><div class="card-title"><b>目录</b><span>' + downloadable + ' / ' + toc.length + ' 章可读</span></div>'
-      + '<div class="toc-tools"><input id="toc-search" placeholder="在目录中查找…" value="' + esc(state.tocQuery) + '"></div>'
-      + '<div class="toc-list" id="toc-list">' + tocListHtml() + '</div></div>';
+    const curToc = prog ? toc.find(x => x && x.chapterId === prog.chapterId) : null;
+    const firstToc = toc.find(x => x && x.chapterId);
+    const collapsedHint = state.tocCollapsed
+      ? '<button class="toc-collapsed" data-action="toc-toggle">'
+        + '<span>' + esc((prog && prog.title) || (curToc && curToc.titleZh) || (firstToc && (firstToc.titleZh || firstToc.titleJp)) || '点击展开目录') + '</span>'
+        + '<b>展开目录 ' + icon('down') + '</b></button>'
+      : '';
+    const tocHtml = '<div class="card toc-card' + (state.tocCollapsed ? ' collapsed' : '') + '">'
+      + '<div class="card-title toc-head"><b>目录</b><span>' + downloadable + ' / ' + toc.length + ' 章可读</span>'
+      + '<button class="icon-btn toc-fold" data-action="toc-toggle" aria-label="' + (state.tocCollapsed ? '展开目录' : '折叠目录') + '">' + icon(state.tocCollapsed ? 'down' : 'up') + '</button></div>'
+      + collapsedHint
+      + (state.tocCollapsed ? '' : '<div class="toc-tools"><input id="toc-search" placeholder="在目录中查找…" value="' + esc(state.tocQuery) + '"></div>'
+      + '<div class="toc-list" id="toc-list">' + tocListHtml() + '</div>')
+      + '</div>';
     return { html: shell(backBtn + '<div class="fade-in">' + hero + stats + actions + introCard + commentCard + tocHtml + '</div>', null), tab: null };
   }
   function filteredToc() {
@@ -1581,14 +1699,31 @@
     });
     return out;
   }
-  function tocListHtml() {
+  function tocGroups() {
     const b = state.book;
-    if (!b) return '';
-    const all = filteredToc();
-    if (!all.length) return '<div style="text-align:center;color:var(--faint);font-size:11.5px;padding:18px">没有匹配的章节</div>';
-    const shown = all.slice(0, state.tocLimit);
+    if (!b || !Array.isArray(b.toc)) return [];
+    const groups = [];
+    let cur = null;
+    const volRe = /^(第[0-9一二三四五六七八九十百千零〇两]+[卷部册卷]|卷[0-9一二三四五六七八九十]+|[0-9]+[卷册]|Volume\s*\d+|本篇|本編|番外|短篇集?|后日谈|後日談)/i;
+    b.toc.forEach((item, index) => {
+      if (!item) return;
+      const title = String(item.titleZh || item.titleJp || '').trim();
+      const isVolTitle = volRe.test(title);
+      const isMarker = !item.chapterId && title.length > 0 && title.length <= 18;
+      if (isVolTitle || isMarker) {
+        cur = { title: title || '正文', index: index, items: [], marker: !item.chapterId };
+        groups.push(cur);
+        if (!item.chapterId) return;
+      }
+      if (!cur) { cur = { title: '正文', index: index, items: [], marker: false }; groups.push(cur); }
+      cur.items.push({ item: item, index: index });
+    });
+    return groups.filter(g => g.items.length);
+  }
+  function tocItemsHtml(items) {
+    const b = state.book;
     const prog = progress[b._key];
-    let html = shown.map(x => {
+    return items.map(x => {
       const item = x.item;
       const enabled = !!item.chapterId;
       const current = prog && prog.chapterId === item.chapterId;
@@ -1598,9 +1733,35 @@
         + (item.titleZh && item.titleJp ? '<small>' + esc(item.titleJp) + '</small>' : '') + '</span>'
         + '<span class="dot' + (enabled ? ' on' : '') + '"></span></button>';
     }).join('');
-    if (all.length > shown.length) {
-      html += '<button class="toc-more" data-action="toc-more">显示更多（' + (all.length - shown.length) + '）</button>';
+  }
+  function tocListHtml() {
+    const b = state.book;
+    if (!b) return '';
+    const all = filteredToc();
+    if (!all.length) return '<div class="toc-empty">没有匹配的章节</div>';
+    if (state.tocQuery.trim()) {
+      const shown = all.slice(0, state.tocLimit);
+      return tocItemsHtml(shown) + (all.length > shown.length ? '<button class="toc-more" data-action="toc-more">显示更多（' + (all.length - shown.length) + '）</button>' : '');
     }
+    const groups = tocGroups();
+    if (groups.length <= 1) {
+      const shown = all.slice(0, state.tocLimit);
+      return tocItemsHtml(shown) + (all.length > shown.length ? '<button class="toc-more" data-action="toc-more">显示更多（' + (all.length - shown.length) + '）</button>' : '');
+    }
+    const prog = progress[b._key];
+    let html = '';
+    groups.forEach((g, gi) => {
+      const hasCurrent = prog && g.items.some(x => x.item.chapterId === prog.chapterId);
+      const open = state.tocGroupsOpen[gi] != null ? state.tocGroupsOpen[gi] : (hasCurrent || gi === 0);
+      const readable = g.items.filter(x => x.item.chapterId).length;
+      html += '<div class="toc-group' + (open ? ' open' : '') + '">'
+        + '<button class="toc-group-head" data-action="toc-group-toggle" data-group="' + gi + '">'
+        + '<span class="tgroup-title">' + esc(g.title) + '</span>'
+        + '<span class="tgroup-count">' + readable + ' 章</span>'
+        + icon(open ? 'up' : 'down') + '</button>'
+        + (open ? '<div class="toc-group-body">' + tocItemsHtml(g.items) + '</div>' : '')
+        + '</div>';
+    });
     return html;
   }
   function downloadSheet() {
@@ -1649,17 +1810,20 @@
     openReader(p.provider, p.novel, p.chapterId, p.index || 0, p.title || '', p.key);
   }
   const SHELF_STATUS = {
-    want: { label: '想读', cls: 'want' },
     reading: { label: '在读', cls: 'reading' },
     read: { label: '已读', cls: 'read' },
-    dropped: { label: '弃读', cls: 'dropped' }
   };
   function normalizeShelf() {
-    if (!Array.isArray(categories) || !categories.length) categories = ['未分类'];
-    if (categories.indexOf('未分类') < 0) categories.unshift('未分类');
+    if (!Array.isArray(categories)) categories = [];
+    if (!categories.length) categories = ['Web', '文库'];
+    if (categories.indexOf('Web') < 0) categories.unshift('Web');
+    if (categories.indexOf('文库') < 0) categories.push('文库');
+    categories = categories.filter((c, i) => c && c !== '未分类' && categories.indexOf(c) === i);
     shelf = (shelf || []).filter(x => x && x.key).map(x => {
-      if (!x.status || !SHELF_STATUS[x.status]) x.status = (progress[x.key] && progress[x.key].chapterId) ? 'reading' : 'want';
-      if (!x.category) x.category = '未分类';
+      if (!x.status || !SHELF_STATUS[x.status]) x.status = 'reading';
+      if (x.provider === 'wenku') x.category = '文库';
+      else if (x.provider === 'local') { if (!x.category) x.category = '本地导入'; }
+      else if (!x.category || x.category === '未分类' || x.category === '文库' || x.category === '轻小说' || x.category === '轻文学' || x.category === '文学' || x.category === '非小说' || /^R18/i.test(x.category)) x.category = 'Web';
       if (!Array.isArray(x.tags)) x.tags = [];
       if (x.subscribe == null) x.subscribe = true;
       x.autoDownload = !!x.autoDownload;
@@ -1690,7 +1854,7 @@
     return list;
   }
   function shelfStatusChip(item) {
-    const st = SHELF_STATUS[item.status] || SHELF_STATUS.want;
+    const st = SHELF_STATUS[item.status] || SHELF_STATUS.reading;
     return '<span class="shelf-pill ' + st.cls + '">' + st.label + '</span>';
   }
   function shelfAllTags() {
@@ -1699,7 +1863,7 @@
     return Object.keys(set).sort();
   }
   function shelfCardHtml(item) {
-    const p = progress[item.key] || {};
+    const p = shelfItemProgress(item);
     const pct = Math.max(0, Math.min(100, Math.round((p.percent || 0) * 100)));
     const last = p.title || '尚未开始阅读';
     const when = p.updatedAt ? relTime(Math.floor(p.updatedAt / 1000)) : relTime(Math.floor((item.addedAt || 0) / 1000));
@@ -1709,16 +1873,376 @@
     const sub = item.subscribe ? '<span class="shelf-sub">订阅中</span>' : '<span class="shelf-sub off">已暂停</span>';
     return '<div class="shelf-card ' + (selected ? 'selected' : '') + '" data-action="shelf-card" data-key="' + esc(item.key) + '">'
       + checkbox
-      + '<div class="shelf-cover">' + coverHtml(item.title, { cat: (PROVIDERS[item.provider] || {}).short || '' }) + '</div>'
+      + '<div class="shelf-cover">' + coverHtml(item.title, { cat: (PROVIDERS[item.provider] || {}).short || '', cover: item.cover || '' }) + '</div>'
       + '<div class="shelf-main"><div class="shelf-title-row"><h3>' + esc(item.title) + '</h3>' + update + '</div>'
       + '<div class="shelf-badges">' + shelfStatusChip(item) + '<span class="shelf-cat">' + esc(item.category || '未分类') + '</span>' + sub
       + (item.tags || []).slice(0, 2).map(t => '<span class="shelf-tag">#' + esc(t) + '</span>').join('') + '</div>'
       + '<div class="last">' + esc(last) + '</div>'
       + '<div class="progress"><i style="width:' + pct + '%"></i></div>'
       + '<div class="shelf-meta"><span>' + pct + '% · ' + esc(item.author || '') + '</span><span>' + when + '</span></div>'
-      + '<div class="shelf-actions"><button class="btn btn-sm btn-primary" data-action="shelf-read" data-key="' + esc(item.key) + '">' + (p.chapterId ? '继续读' : '开始读') + '</button>'
-      + '<button class="btn btn-sm btn-ghost" data-action="shelf-open" data-key="' + esc(item.key) + '">详情</button>'
-      + '<button class="btn btn-sm btn-ghost" data-action="shelf-edit" data-key="' + esc(item.key) + '">管理</button></div></div></div>';
+      + '<div class="shelf-actions">'
+      + '<button class="btn btn-sm btn-primary icon-round" data-action="shelf-read" data-key="' + esc(item.key) + '" aria-label="' + (p.chapterId ? '继续阅读' : '开始阅读') + '《' + esc(item.title) + '》" title="' + (p.chapterId ? '继续阅读' : '开始阅读') + '">' + icon('play') + '</button>'
+      + '<button class="btn btn-sm btn-ghost icon-round" data-action="shelf-open" data-key="' + esc(item.key) + '" aria-label="《' + esc(item.title) + '》作品详情" title="作品详情">' + icon('info') + '</button>'
+      + '<button class="btn btn-sm btn-ghost icon-round" data-action="shelf-edit" data-key="' + esc(item.key) + '" aria-label="管理《' + esc(item.title) + '》" title="管理收藏">' + icon('edit') + '</button>'
+      + '</div></div></div>';
+  }
+  function shelfTileHtml(item) {
+    const p = shelfItemProgress(item);
+    const pct = Math.max(0, Math.min(100, Math.round((p.percent || 0) * 100)));
+    const update = item.newChapters > 0 ? '<span class="shelf-tile-badge">+' + item.newChapters + '</span>' : '';
+    return '<button class="shelf-tile" data-action="shelf-read" data-key="' + esc(item.key) + '">'
+      + '<div class="shelf-tile-cover">' + coverHtml(item.title, { cat: (PROVIDERS[item.provider] || {}).short || '', cover: item.cover || '' }) + update + '</div>'
+      + '<b>' + esc(item.title) + '</b>'
+      + '<div class="shelf-tile-meta"><span>' + pct + '%</span><span>' + esc(item.author || '') + '</span></div>'
+      + '<div class="shelf-tile-progress"><i style="width:' + pct + '%"></i></div>'
+      + '</button>';
+  }
+  /* ---- 3D spine bookshelf (ported from Wenku8 open-source 3D geometry & snap physics) ---- */
+  const SPINE3D = {
+    DEPTH_X: 0.66, DEPTH_Y: -0.30, SPINE_SLOPE_Y: 0.10,
+    ROW_STEP: 2.5, ROW_CURVE: 0.45, EXTRACTION_RADIUS: 1.48,
+    LIFT_HEIGHT_FRACTION: 0.56, PULL_COVER_FRACTION: 0.84,
+    DRAG_RATE: 4.4, MIN_RUNWAY_RATE: 12.0, MIN_FLING_VELOCITY: 120
+  };
+  const spine3d = { focus: 0, target: 0, raf: 0, animating: false, metrics: null, poses: [], els: [], lastInfoIdx: -1 };
+  function spine3dPad(n) { return String(n).padStart(2, '0'); }
+  function spine3dMetrics(stage) {
+    const availableWidth = Math.max(240, stage.clientWidth || 360);
+    const availableHeight = 420;
+    const stageWidth = Math.max(240, Math.min(540, availableWidth));
+    const heightScale = availableHeight < 480 ? Math.max(0.62, Math.min(1, (availableHeight - 56) / 420)) : 1;
+    const spineWidth = Math.max(14, Math.min(19, stageWidth * 0.045));
+    const gap = Math.max(9, Math.min(12, stageWidth * 0.028));
+    const pitch = spineWidth + gap;
+    const coverWidth = Math.max(72, Math.min(130, Math.max(88, stageWidth * 0.32)) * heightScale);
+    const bodyHeight = Math.max(116, Math.min(212, Math.max(50, coverWidth - 20) * 166 / 118 + 54 * heightScale));
+    const footprint = spineWidth + coverWidth * SPINE3D.DEPTH_X;
+    const pullDistance = coverWidth * SPINE3D.PULL_COVER_FRACTION;
+    const baseY = -coverWidth * SPINE3D.DEPTH_Y + bodyHeight * SPINE3D.LIFT_HEIGHT_FRACTION + 10 * heightScale;
+    const stageHeight = baseY + bodyHeight + 32 * heightScale;
+    const maxSideSlots = Math.ceil((stageWidth / 2 + footprint + pullDistance * SPINE3D.DEPTH_X) / pitch) + 2;
+    return { stageWidth, stageHeight, spineWidth, pitch, coverWidth, bodyHeight, footprint, pullDistance, baseY, maxSideSlots };
+  }
+  function spine3dWeight(delta) {
+    const d = Math.abs(delta);
+    if (d >= SPINE3D.EXTRACTION_RADIUS) return 0;
+    const c = Math.cos((d / SPINE3D.EXTRACTION_RADIUS) * (Math.PI / 2));
+    return c * c;
+  }
+  function spine3dRailY(delta) {
+    const c = Math.max(-7, Math.min(7, delta));
+    return c * SPINE3D.ROW_STEP + c * c * SPINE3D.ROW_CURVE;
+  }
+  function spine3dPose(index, focus, m) {
+    const delta = index - focus;
+    const weight = spine3dWeight(delta);
+    const pull = m.pullDistance * weight * (1.24 - 0.24 * weight);
+    const lift = weight * weight * (3 - 2 * weight);
+    const railY = spine3dRailY(delta);
+    const anchorCenterX = m.stageWidth / 2 - m.footprint / 2 + m.pullDistance * SPINE3D.DEPTH_X;
+    const slotBaseX = anchorCenterX + delta * m.pitch;
+    const originX = slotBaseX - pull * SPINE3D.DEPTH_X;
+    const originY = m.baseY - pull * SPINE3D.DEPTH_Y - m.bodyHeight * SPINE3D.LIFT_HEIGHT_FRACTION * lift + railY;
+    const spineSlopeDy = m.spineWidth * SPINE3D.SPINE_SLOPE_Y;
+    const depthDx = m.coverWidth * SPINE3D.DEPTH_X;
+    const depthDy = m.coverWidth * SPINE3D.DEPTH_Y;
+    const p0 = { x: originX, y: originY };
+    const p1 = { x: originX + m.spineWidth, y: originY + spineSlopeDy };
+    const p2 = { x: p1.x + depthDx, y: p1.y + depthDy };
+    const p3 = { x: p0.x + depthDx, y: p0.y + depthDy };
+    const b0 = { x: p0.x, y: p0.y + m.bodyHeight };
+    const b1 = { x: p1.x, y: p1.y + m.bodyHeight };
+    const b2 = { x: p2.x, y: p2.y + m.bodyHeight };
+    return {
+      index, delta, weight, origin: p0, slotBaseX,
+      spineQuad: [p0, p1, b1, b0],
+      coverQuad: [p1, p2, b2, b1],
+      topCapQuad: [p0, p1, p2, p3],
+      bounds: { left: p0.x, top: p3.y, right: p2.x, bottom: b1.y }
+    };
+  }
+  function spine3dVisiblePoses(count, focus, m) {
+    if (!count) return [];
+    const center = Math.max(0, Math.min(count - 1, Math.round(focus)));
+    const first = Math.max(0, center - m.maxSideSlots);
+    const last = Math.min(count - 1, center + m.maxSideSlots);
+    const out = [];
+    for (let i = first; i <= last; i++) {
+      const pose = spine3dPose(i, focus, m);
+      if (pose.bounds.right >= -2 && pose.bounds.left <= m.stageWidth + 2) out.push(pose);
+    }
+    return out;
+  }
+  function spine3dInQuad(pt, quad) {
+    if (!quad || quad.length !== 4) return false;
+    let sign = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = quad[i], b = quad[(i + 1) % 4];
+      const cross = (b.x - a.x) * (pt.y - a.y) - (b.y - a.y) * (pt.x - a.x);
+      if (Math.abs(cross) < 1e-4) continue;
+      const s = cross > 0 ? 1 : -1;
+      if (sign === 0) sign = s; else if (s !== sign) return false;
+    }
+    return true;
+  }
+  function spine3dHitTest(pt, poses) {
+    for (let i = poses.length - 1; i >= 0; i--) {
+      const p = poses[i];
+      if (pt.x < p.bounds.left || pt.x > p.bounds.right || pt.y < p.bounds.top || pt.y > p.bounds.bottom) continue;
+      if (spine3dInQuad(pt, p.spineQuad) || spine3dInQuad(pt, p.coverQuad) || spine3dInQuad(pt, p.topCapQuad)) return p.index;
+    }
+    return null;
+  }
+  function spine3dFlingTarget(cur, velocityPxPerSec, pitch, count) {
+    if (count <= 1) return 0;
+    if (!pitch || pitch <= 0) return Math.max(0, Math.min(count - 1, Math.round(cur)));
+    const indexVelocity = -velocityPxPerSec / pitch;
+    const absSpeed = Math.abs(velocityPxPerSec);
+    const directional = absSpeed >= SPINE3D.MIN_FLING_VELOCITY;
+    let raw;
+    if (!directional) {
+      raw = Math.round(cur);
+    } else {
+      const projected = cur + indexVelocity / SPINE3D.DRAG_RATE;
+      let candidate = Math.round(projected);
+      const minRunway = Math.abs(indexVelocity) / SPINE3D.MIN_RUNWAY_RATE;
+      const dir = indexVelocity > 0 ? 1 : -1;
+      if ((candidate - cur) * dir < minRunway) {
+        const runway = cur + indexVelocity / SPINE3D.MIN_RUNWAY_RATE;
+        candidate = dir > 0 ? Math.ceil(runway) : Math.floor(runway);
+      }
+      const curRounded = Math.round(cur);
+      if (candidate === curRounded) candidate = curRounded + dir;
+      raw = candidate;
+    }
+    return Math.max(0, Math.min(count - 1, raw));
+  }
+  function spine3dProgress(item) {
+    const p = shelfItemProgress(item);
+    return Math.max(0, Math.min(100, Math.round((p.percent || 0) * 100)));
+  }
+  function spine3dInfoHtml(list, idx) {
+    const cur = list[idx];
+    if (!cur) return '';
+    const p = progress[cur.key] || {};
+    const pct = spine3dProgress(cur);
+    return '<div class="spine-info-text"><b>' + esc(cur.title) + '</b><span>' + esc(cur.author || '未知作者') + ' · ' + pct + '%</span></div>'
+      + '<div class="spine-actions">'
+      + '<button class="btn btn-primary icon-round" data-action="shelf-read" data-key="' + esc(cur.key) + '" aria-label="' + (p.chapterId ? '继续阅读' : '开始阅读') + '" title="' + (p.chapterId ? '继续阅读' : '开始阅读') + '">' + icon('play') + '</button>'
+      + '<button class="btn btn-ghost icon-round" data-action="shelf-open" data-key="' + esc(cur.key) + '" aria-label="作品详情" title="作品详情">' + icon('info') + '</button>'
+      + '</div>';
+  }
+  function shelfSpineHtml(list) {
+    if (!list.length) return '<div class="empty small">没有符合条件的书</div>';
+    const n = list.length;
+    const idx = ((Number(state.shelfSpine) || 0) % n + n) % n;
+    state.shelfSpine = idx;
+    spine3d.focus = idx;
+    spine3d.target = idx;
+    spine3d.lastInfoIdx = -1;
+    const books = list.map((item, i) => {
+      const pal = PALETTES[hashStr(item.title) % PALETTES.length];
+      return '<div class="iso-book" data-index="' + i + '" style="--ca:' + pal[0] + ';--cb:' + pal[1] + '">'
+        + '<div class="iso-floor"></div>'
+        + '<div class="iso-cover">' + coverHtml(item.title, { cat: (PROVIDERS[item.provider] || {}).short || '', cover: item.cover || '' }) + '</div>'
+        + '<div class="iso-top"></div>'
+        + '<div class="iso-spine"><span class="iso-num">' + spine3dPad(i + 1) + '</span><span class="iso-title">' + esc(String(item.title || '').slice(0, 16)) + '</span><span class="iso-dot"></span></div>'
+        + '</div>';
+    }).join('');
+    return '<div class="iso-stage" id="iso-stage">'
+      + '<div class="iso-books" id="iso-books">' + books + '</div>'
+      + '</div>'
+      + '<div class="spine-info" id="spine-info">' + spine3dInfoHtml(list, idx) + '</div>'
+      + '<div class="spine-controls">'
+      + '<button class="spine-nav" data-action="shelf-spine-prev" aria-label="上一本">' + icon('back') + '</button>'
+      + '<input id="spine-range" type="range" min="0" max="' + (n - 1) + '" step="0.01" value="' + idx + '" aria-label="选择书籍">'
+      + '<button class="spine-nav" data-action="shelf-spine-next" aria-label="下一本">' + icon('right') + '</button>'
+      + '<span class="spine-counter" id="spine-counter">' + spine3dPad(idx + 1) + ' / ' + spine3dPad(n) + '</span>'
+      + '</div>';
+  }
+  function updateSpineInfo(idx) {
+    const list = shelfFiltered();
+    if (!list[idx]) return;
+    state.shelfSpine = idx;
+    const info = $('#spine-info');
+    if (info) info.innerHTML = spine3dInfoHtml(list, idx);
+    const counter = $('#spine-counter');
+    if (counter) counter.textContent = spine3dPad(idx + 1) + ' / ' + spine3dPad(list.length);
+  }
+  function spine3dRender() {
+    const stage = $('#iso-stage');
+    const m = spine3d.metrics;
+    if (!stage || !m || !spine3d.els.length) return;
+    const focus = spine3d.focus;
+    const poses = spine3dVisiblePoses(spine3d.els.length, focus, m);
+    spine3d.poses = poses;
+    const byIdx = {};
+    for (let i = 0; i < poses.length; i++) byIdx[poses[i].index] = poses[i];
+    const topDy = m.coverWidth * SPINE3D.DEPTH_Y;
+    for (let i = 0; i < spine3d.els.length; i++) {
+      const el = spine3d.els[i];
+      const p = byIdx[i];
+      if (!p) { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
+      if (el.style.display === 'none') el.style.display = '';
+      if (el._spine) el._spine.style.transform = 'matrix(1,0.10,0,1,' + p.origin.x.toFixed(2) + ',' + p.origin.y.toFixed(2) + ')';
+      if (el._cover) {
+        const p1 = p.spineQuad[1];
+        el._cover.style.transform = 'matrix(0.66,-0.30,0,1,' + p1.x.toFixed(2) + ',' + p1.y.toFixed(2) + ')';
+      }
+      if (el._top) el._top.style.transform = 'translate(' + p.origin.x.toFixed(2) + 'px,' + (p.origin.y + topDy).toFixed(2) + 'px)';
+      if (el._floor) el._floor.style.transform = 'translate(' + (p.origin.x - 6).toFixed(2) + 'px,' + (m.baseY + m.bodyHeight + spine3dRailY(p.delta)).toFixed(2) + 'px)';
+    }
+    const idx = Math.max(0, Math.min(spine3d.els.length - 1, Math.round(focus)));
+    if (idx !== spine3d.lastInfoIdx) {
+      spine3d.lastInfoIdx = idx;
+      updateSpineInfo(idx);
+    }
+    const range = $('#spine-range');
+    if (range) range.value = String(focus);
+  }
+  function spine3dStopAnim() {
+    if (spine3d.raf) { cancelAnimationFrame(spine3d.raf); spine3d.raf = 0; }
+    spine3d.animating = false;
+  }
+  function spine3dSpringTo(target) {
+    const list = shelfFiltered();
+    if (!list.length) return;
+    target = Math.max(0, Math.min(list.length - 1, Number(target) || 0));
+    spine3dStopAnim();
+    const stiffness = 150;
+    const damping = 2 * Math.sqrt(stiffness);
+    let f = spine3d.focus;
+    let v = 0;
+    let last = performance.now();
+    spine3d.animating = true;
+    function step(now) {
+      const dt = Math.min(0.032, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      const a = -stiffness * (f - target) - damping * v;
+      v += a * dt;
+      f += v * dt;
+      if (Math.abs(f - target) < 0.002 && Math.abs(v) < 0.02) {
+        spine3d.focus = target;
+        spine3d.raf = 0;
+        spine3d.animating = false;
+        spine3dRender();
+        return;
+      }
+      spine3d.focus = f;
+      spine3dRender();
+      spine3d.raf = requestAnimationFrame(step);
+    }
+    spine3d.raf = requestAnimationFrame(step);
+  }
+  function spine3dStep(delta) {
+    const list = shelfFiltered();
+    if (!list.length) return;
+    const cur = Math.round(spine3d.focus);
+    spine3dSpringTo(Math.max(0, Math.min(list.length - 1, cur + delta)));
+  }
+  function attachSpinePointer(stage) {
+    if (stage.__spinePointer) return;
+    stage.__spinePointer = true;
+    let pointerId = null, startX = 0, startY = 0, startFocus = 0, dragging = false, samples = [];
+    const pitch = () => (spine3d.metrics ? spine3d.metrics.pitch : 28);
+    stage.addEventListener('pointerdown', function (e) {
+      if (e.button != null && e.button !== 0) return;
+      spine3dStopAnim();
+      pointerId = e.pointerId;
+      startX = e.clientX; startY = e.clientY;
+      startFocus = spine3d.focus;
+      dragging = false;
+      samples = [{ t: performance.now(), x: e.clientX }];
+      try { stage.setPointerCapture(pointerId); } catch (err) {}
+    });
+    stage.addEventListener('pointermove', function (e) {
+      if (pointerId == null || e.pointerId !== pointerId) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (!dragging && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) dragging = true;
+      if (!dragging) return;
+      const list = shelfFiltered();
+      if (!list.length) return;
+      const next = Math.max(0, Math.min(list.length - 1, startFocus - dx / pitch()));
+      spine3d.focus = next;
+      spine3dRender();
+      samples.push({ t: performance.now(), x: e.clientX });
+      if (samples.length > 8) samples.shift();
+    });
+    function finish(e) {
+      if (pointerId == null || (e.pointerId != null && e.pointerId !== pointerId)) return;
+      try { stage.releasePointerCapture(pointerId); } catch (err) {}
+      pointerId = null;
+      const list = shelfFiltered();
+      if (!list.length) return;
+      if (!dragging) {
+        const rect = stage.getBoundingClientRect();
+        const pt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        const hit = spine3dHitTest(pt, spine3d.poses);
+        if (hit != null && list[hit]) {
+          if (Math.abs(spine3d.focus - hit) < 0.08) shelfRead(list[hit].key);
+          else spine3dSpringTo(hit);
+        } else spine3dSpringTo(Math.round(spine3d.focus));
+        return;
+      }
+      let velocity = 0;
+      if (samples.length >= 2) {
+        const a = samples[0], b = samples[samples.length - 1];
+        const dt = (b.t - a.t) / 1000;
+        if (dt > 0.001) velocity = (b.x - a.x) / dt;
+      }
+      const target = spine3dFlingTarget(spine3d.focus, velocity, pitch(), list.length);
+      spine3dSpringTo(target);
+    }
+    stage.addEventListener('pointerup', finish);
+    stage.addEventListener('pointercancel', finish);
+  }
+  function initSpineView() {
+    spine3dStopAnim();
+    const stage = $('#iso-stage');
+    if (!stage) return;
+    spine3d.metrics = spine3dMetrics(stage);
+    const m = spine3d.metrics;
+    stage.style.height = m.stageHeight + 'px';
+    const books = Array.prototype.slice.call(stage.querySelectorAll('.iso-book'));
+    const dDx = m.coverWidth * SPINE3D.DEPTH_X;
+    const dDy = m.coverWidth * SPINE3D.DEPTH_Y;
+    const slope = m.spineWidth * SPINE3D.SPINE_SLOPE_Y;
+    const topW = m.spineWidth + dDx;
+    const topH = slope - dDy;
+    books.forEach(el => {
+      el.style.setProperty('--spine-w', m.spineWidth + 'px');
+      el.style.setProperty('--body-h', m.bodyHeight + 'px');
+      el.style.setProperty('--cover-w', m.coverWidth + 'px');
+      el._spine = el.querySelector('.iso-spine');
+      el._cover = el.querySelector('.iso-cover');
+      el._top = el.querySelector('.iso-top');
+      el._floor = el.querySelector('.iso-floor');
+      if (el._top) {
+        el._top.style.width = topW + 'px';
+        el._top.style.height = topH + 'px';
+        const pts = [
+          [0, -dDy],
+          [m.spineWidth, slope - dDy],
+          [m.spineWidth + dDx, slope],
+          [dDx, 0]
+        ].map(pt => (pt[0] / topW * 100).toFixed(2) + '% ' + (pt[1] / topH * 100).toFixed(2) + '%').join(', ');
+        el._top.style.clipPath = 'polygon(' + pts + ')';
+      }
+      if (el._floor) {
+        el._floor.style.width = Math.round(m.spineWidth + 44) + 'px';
+        el._floor.style.height = '12px';
+      }
+    });
+    spine3d.els = books;
+    attachSpinePointer(stage);
+    spine3dRender();
+  }
+  function updateSpineDom() {
+    const wrap = $('#spine-wrap');
+    if (!wrap) return;
+    wrap.innerHTML = shelfSpineHtml(shelfFiltered());
+    initSpineView();
   }
   function toggleShelfCurrent() {
     const b = state.book;
@@ -1729,12 +2253,13 @@
       shelf.splice(idx, 1);
       toast('已从书架移除');
     } else {
+      if (categories.indexOf('Web') < 0) categories.push('Web');
       shelf.unshift({
         key: key, provider: b._provider, novel: b._novel,
         title: b.titleZh || b.titleJp || '', titleJp: b.titleJp || '',
         author: (b.authors || []).map(a => a && a.name).filter(Boolean).join(' / '),
         total: (b.toc || []).length, addedAt: Date.now(),
-        status: 'want', category: '未分类', tags: [],
+        status: 'reading', category: 'Web', tags: [],
         subscribe: settings.autoSubscribe !== false,
         autoDownload: false, newChapters: 0, updateAt: b.updateAt || Date.now()
       });
@@ -1755,36 +2280,72 @@
   /* ------------------------------------------------------------------ *
    *  Shelf
    * ------------------------------------------------------------------ */
+  function showShelfFilters() {
+    const f = state.shelfFilter;
+    const cats = ['all'].concat(categories);
+    const tags = ['all'].concat(shelfAllTags());
+    const sorts = [['recent', '最近阅读'], ['updated', '更新时间'], ['added', '收藏时间'], ['title', '书名'], ['author', '作者']];
+    const chips = (kind, arr, cur, labelMap) => '<div class="filter-options">' + arr.map(v => {
+      const label = labelMap ? (labelMap[v] || v) : (v === 'all' ? '全部' : '#' + v);
+      return '<button class="chip ' + (String(cur) === String(v) ? 'active' : '') + '" data-action="shelf-filter" data-kind="' + kind + '" data-value="' + esc(v) + '">' + esc(label) + '</button>';
+    }).join('') + '</div>';
+    showSheet('<h2>筛选书架</h2><p class="sheet-sub">按来源分类、标签或排序方式筛选。</p>'
+      + '<div class="filter-group"><b>分类</b>' + chips('cat', cats, f.cat, Object.assign({ all: '全部分类' })) + '</div>'
+      + '<div class="filter-group"><b>标签</b>' + chips('tag', tags, f.tag, Object.assign({ all: '全部标签' })) + '</div>'
+      + '<div class="filter-group"><b>排序</b>' + chips('sort', sorts.map(x => x[0]), f.sort, Object.fromEntries(sorts)) + '</div>'
+      + '<div class="sheet-actions"><button class="btn btn-ghost" data-action="shelf-add-category">' + icon('folder') + '新建分类</button>'
+      + '<button class="btn btn-ghost" data-action="import-local">' + icon('folder') + '导入本地书</button></div>'
+      + '<div class="sheet-actions"><button class="btn btn-primary btn-block" data-action="close-sheet">完成</button></div>');
+  }
   function shelfView() {
     normalizeShelf();
     const f = state.shelfFilter;
     const updates = shelf.filter(x => x.newChapters > 0).sort((a,b) => b.updateAt - a.updateAt);
     const list = shelfFiltered();
+    const cont = latestProgress();
+    const contPct = cont ? Math.max(0, Math.min(100, Math.round((cont.percent || 0) * 100))) : 0;
+    const contTitle = cont ? (cont.novelTitle || (shelfBook(cont.key) || {}).title || '上次阅读') : '';
+    const continueCard = cont ? '<section class="shelf-continue">'
+      + '<div class="sc-cover">' + coverHtml(contTitle, { cat: '' }) + '</div>'
+      + '<div class="sc-main"><span class="sc-label">继续阅读</span><b>' + esc(contTitle) + '</b>'
+      + '<small>' + esc(cont.title || '') + '</small>'
+      + '<div class="sc-progress"><i style="width:' + contPct + '%"></i></div>'
+      + '<div class="sc-foot"><span>' + contPct + '%</span>'
+      + '<button class="btn btn-primary btn-sm" data-action="continue-reading">' + icon('play') + '继续阅读</button></div>'
+      + '</div></section>' : '';
+    const searchRow = '<div class="shelf-search-pill">' + icon('search')
+      + '<input id="shelf-q" value="' + esc(f.q) + '" placeholder="在本地书架搜索书名、作者、标签…">'
+      + '<button class="shelf-search-go" data-action="go-search">搜全站</button></div>';
+    const headerRow = '<div class="shelf-header-row"><h2>我的书架 <span>(' + shelf.length + ')</span></h2>'
+      + '<div class="shelf-header-actions">'
+      + '<button class="icon-btn action-icon primary" data-action="shelf-check" aria-label="检查更新" title="检查更新">' + (state.subChecking ? '<span class="spin"></span>' : icon('refresh')) + '</button>'
+      + '<button class="icon-btn action-icon" data-action="shelf-manage-toggle" aria-label="管理书架" title="管理书架">' + icon(state.shelfManage ? 'check' : 'edit') + '</button>'
+      + '</div></div>';
+    const viewMode = state.shelfManage ? 'list' : state.shelfView;
+    const activeFilters = (f.cat && f.cat !== 'all' ? 1 : 0) + (f.tag && f.tag !== 'all' ? 1 : 0) + (f.sort && f.sort !== 'recent' ? 1 : 0);
+    const viewToggle = '<div class="shelf-toolbar"><div class="segmented shelf-view-toggle">'
+      + '<button class="' + (viewMode === 'grid' ? 'active' : '') + '" data-action="shelf-view" data-view="grid" aria-label="网格视图" title="网格视图">' + icon('grid') + '</button>'
+      + '<button class="' + (viewMode === 'list' ? 'active' : '') + '" data-action="shelf-view" data-view="list" aria-label="列表视图" title="列表视图">' + icon('list') + '</button>'
+      + '<button class="' + (viewMode === 'spine' ? 'active' : '') + '" data-action="shelf-view" data-view="spine" aria-label="3D 书脊视图" title="3D 书脊视图">' + icon('spine') + '</button>'
+      + '</div>'
+      + '<button class="icon-btn action-icon ' + (activeFilters ? 'primary' : '') + '" data-action="open-shelf-filters" aria-label="筛选书架" title="筛选书架">' + icon('filter')
+      + (activeFilters ? '<span class="tool-badge">' + activeFilters + '</span>' : '') + '</button></div>';
     let body;
     if (!shelf.length) {
       body = emptyState('shelf', '书架还是空的', '在作品详情页点收藏，会自动订阅新章节。', '去发现', 'go-home');
     } else {
-      body = (updates.length ? '<div class="update-strip"><div class="update-strip-head"><b>有更新</b><span>' + updates.length + ' 本</span></div>'
-        + updates.slice(0, 6).map(x => '<button class="update-chip" data-action="shelf-read" data-key="' + esc(x.key) + '"><span>' + esc(x.title) + '</span><b>+' + x.newChapters + ' 章</b></button>').join('') + '</div>' : '')
-        + '<div class="shelf-tools"><div class="shelf-search">' + icon('search') + '<input id="shelf-q" value="' + esc(f.q) + '" placeholder="搜索书名、作者、标签"></div>'
-        + '<button class="btn btn-sm btn-ghost" data-action="shelf-check">' + (state.subChecking ? '检查中…' : '检查更新') + '</button>'
-        + '<button class="btn btn-sm btn-ghost" data-action="shelf-manage-toggle">' + (state.shelfManage ? '完成' : '管理') + '</button></div>'
+      body = (viewMode === 'spine' ? '' : continueCard)
         + '<div class="shelf-chips">'
-        + [['all','全部'],['want','想读'],['reading','在读'],['read','已读'],['dropped','弃读']].map(x => '<button class="chip ' + (f.status === x[0] ? 'active' : '') + '" data-action="shelf-filter" data-kind="status" data-value="' + x[0] + '">' + x[1] + '</button>').join('')
+        + [['all','全部'],['reading','在读'],['read','已读']].map(x => '<button class="chip ' + (f.status === x[0] ? 'active' : '') + '" data-action="shelf-filter" data-kind="status" data-value="' + x[0] + '">' + x[1] + '</button>').join('')
         + '</div>'
-        + '<div class="shelf-filter-row">'
-        + '<select id="shelf-cat" aria-label="分类"><option value="all">全部分类</option>' + categories.map(c => '<option value="' + esc(c) + '"' + (f.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>'
-        + '<select id="shelf-tag" aria-label="标签"><option value="all">全部标签</option>' + shelfAllTags().map(t => '<option value="' + esc(t) + '"' + (f.tag === t ? ' selected' : '') + '>#' + esc(t) + '</option>').join('') + '</select>'
-        + '<select id="shelf-sort" aria-label="排序"><option value="recent"' + (f.sort === 'recent' ? ' selected' : '') + '>最近阅读</option><option value="updated"' + (f.sort === 'updated' ? ' selected' : '') + '>更新时间</option><option value="added"' + (f.sort === 'added' ? ' selected' : '') + '>收藏时间</option><option value="author"' + (f.sort === 'author' ? ' selected' : '') + '>作者</option><option value="title"' + (f.sort === 'title' ? ' selected' : '') + '>书名</option></select>'
-        + '</div>'
-        + '<div class="shelf-cat-row">' + categories.map(c => '<button class="chip mini ' + (f.cat === c ? 'active' : '') + '" data-action="shelf-filter" data-kind="cat" data-value="' + esc(c) + '">' + esc(c) + '</button>').join('') + '<button class="chip mini add" data-action="shelf-add-category">+ 分类</button></div>'
         + (state.shelfManage ? '<div class="bulk-bar"><span>已选 ' + state.shelfSelected.size + ' 本</span><button data-action="shelf-select-all">全选</button><button data-action="bulk-category">分类</button><button data-action="bulk-status">状态</button><button data-action="bulk-subscribe">订阅</button><button data-action="bulk-remove" class="danger">删除</button></div>' : '')
-        + (list.length ? list.map(shelfCardHtml).join('') : '<div class="empty small">没有符合条件的书</div>');
+        + (!list.length ? '<div class="empty small">没有符合条件的书</div>'
+          : viewMode === 'grid' ? '<div class="shelf-grid">' + list.map(shelfTileHtml).join('') + '</div>'
+          : viewMode === 'spine' ? '<div class="spine-wrap" id="spine-wrap">' + shelfSpineHtml(list) + '</div>'
+          : '<div class="shelf-list">' + list.map(shelfCardHtml).join('') + '</div>');
     }
-    const content = topbar({ logo: true, brand: true, actions: '<button class="icon-btn" data-action="import-local" aria-label="导入本地书">' + icon('download') + '</button><button class="icon-btn" data-action="go-stats" aria-label="阅读统计">' + icon('star') + '</button><button class="icon-btn" data-action="go-search" aria-label="搜索">' + icon('search') + '</button>' })
-      + '<div class="section-head"><h2>我的书架 <span class="sub">' + shelf.length + ' 本</span></h2>'
-      + '<button class="link" data-action="import-local">导入 EPUB / TXT / SRT</button></div>' + body;
-    return { html: shell(content, 'shelf'), tab: 'shelf' };
+    const content = searchRow + headerRow + viewToggle + body;
+    return { html: shell(content, 'shelf', 'screen-flush'), tab: 'shelf' };
   }
   function checkShelfUpdates(manual) {
     if (state.subChecking) return;
@@ -1863,7 +2424,7 @@
           key: k, provider: 'local', novel: m.novelId || k,
           title: title, titleJp: m.titleJp || '', author: m.author || '',
           total: (m.toc || []).length, addedAt: Date.now(),
-          status: 'want', category: '本地导入', tags: [], subscribe: false,
+          status: 'reading', category: '本地导入', tags: [], subscribe: false,
           autoDownload: false, newChapters: 0, updateAt: Date.now()
         });
         if (categories.indexOf('本地导入') < 0) categories.push('本地导入');
@@ -1888,6 +2449,22 @@
       const p = progress[item.key];
       if (p && p.chapterId) openReader('local', item.novel, p.chapterId, p.index || 0, p.title || '', item.key);
       else openReader('local', item.novel, '0', 0, item.title || '', item.key);
+      return;
+    }
+    if (item.provider === 'wenku') {
+      const p = item.lastReaderKey ? progress[item.lastReaderKey] : null;
+      if (p && p.chapterId) {
+        item.status = 'reading';
+        item.lastReadAt = Date.now();
+        saveShelf();
+        openFromProgress(Object.assign({ key: item.lastReaderKey, provider: 'wenku', novel: item.novel }, p));
+        return;
+      }
+      if (item.wenkuVolume) {
+        readWenkuVolume(item.novel, item.wenkuVolume, item.wenkuTranslator || 'sakura', item.title);
+        return;
+      }
+      navigate('#/wenku/' + encodePath(item.novel));
       return;
     }
     const p = progress[key];
@@ -1959,7 +2536,7 @@
     const t = statsTotals(st);
     const books = Object.keys(st.books).map(k => Object.assign({ key: k }, st.books[k])).sort((a, b) => (b.seconds || 0) - (a.seconds || 0));
     const today = st.daily[dayKey()] || {};
-    const statusCount = { want: 0, reading: 0, read: 0, dropped: 0 };
+    const statusCount = { reading: 0, read: 0 };
     shelf.forEach(x => { if (statusCount[x.status] != null) statusCount[x.status]++; });
     const progressList = shelf.slice().sort((a, b) => ((progress[b.key] || {}).updatedAt || 0) - ((progress[a.key] || {}).updatedAt || 0)).slice(0, 6);
     const body = '<div class="stats-hero"><div><b>' + fmtDuration(t.seconds) + '</b><span>累计阅读</span></div><div><b>' + t.chapters + '</b><span>累计章节</span></div><div><b>' + t.activeDays + '</b><span>阅读天数</span></div><div><b>' + statsStreak(st) + '</b><span>连续天数</span></div></div>'
@@ -1967,7 +2544,7 @@
       + '<div class="stat-card"><div class="card-title"><b>阅读最多</b><span>按累计时长</span></div>'
       + (books.length ? books.slice(0, 5).map((x, i) => '<div class="rank-row"><span class="rank">' + (i + 1) + '</span><div class="rank-main"><b>' + esc(x.title || '未知作品') + '</b><span>' + (x.chapters || 0) + ' 章</span></div><span class="rank-time">' + fmtDuration(x.seconds || 0) + '</span></div>').join('') : '<div class="empty small">还没有阅读记录</div>') + '</div>'
       + '<div class="stat-card"><div class="card-title"><b>书架状态</b><span>' + shelf.length + ' 本</span></div><div class="status-grid">'
-      + [['want', '想读'], ['reading', '在读'], ['read', '已读'], ['dropped', '弃读']].map(x => '<div><b>' + statusCount[x[0]] + '</b><span>' + x[1] + '</span></div>').join('') + '</div></div>'
+      + [['reading', '在读'], ['read', '已读']].map(x => '<div><b>' + statusCount[x[0]] + '</b><span>' + x[1] + '</span></div>').join('') + '</div></div>'
       + '<div class="stat-card"><div class="card-title"><b>阅读进度</b><span>最近阅读</span></div>'
       + (progressList.length ? progressList.map(x => { const p = progress[x.key] || {}; const pct = Math.round((p.percent || 0) * 100); return '<button class="stat-progress" data-action="shelf-read" data-key="' + esc(x.key) + '"><span>' + esc(x.title) + '</span><i><b style="width:' + pct + '%"></b></i><em>' + pct + '%</em></button>'; }).join('') : '<div class="empty small">还没有阅读进度</div>') + '</div>'
       + '<button class="btn btn-primary btn-block" data-action="annual-report">生成年度阅读报告</button>';
@@ -2043,16 +2620,16 @@
   }
   function downloadsView() {
     const running = state.downloads.filter(d => d.status === 'downloading').length;
-    const content = topbar({ logo: true, brand: true, actions: '<button class="icon-btn" data-action="go-search">' + icon('search') + '</button>' })
-      + '<div class="section-head"><h2>下载 <span class="sub">' + (running ? running + ' 个进行中' : '离线缓存') + '</span></h2>'
-      + '<button class="link" data-action="dl-manage-toggle">' + (state.dlManage ? '完成' : '管理') + '</button>'
-      + '<button class="link" data-action="refresh-downloads">' + icon('refresh') + ' 刷新</button></div>'
+    const content = '<div class="shelf-header-row screen-header"><h2>下载 <span>(' + (running ? running + ' 个进行中' : '离线缓存') + ')</span></h2>'
+      + '<div class="shelf-header-actions">'
+      + '<button class="icon-btn action-icon" data-action="dl-manage-toggle" aria-label="管理下载" title="管理下载">' + icon(state.dlManage ? 'check' : 'edit') + '</button>'
+      + '<button class="icon-btn action-icon" data-action="refresh-downloads" aria-label="刷新下载" title="刷新下载">' + icon('refresh') + '</button></div></div>'
       + (state.dlManage && state.downloads.length ? '<div class="dl-bulk"><span>已选 ' + state.dlSelected.size + ' 本</span><button data-action="dl-select-all">全选</button><button data-action="export-selected" class="primary">导出所选</button></div>' : '')
       + '<div class="card" style="padding:14px 16px"><div class="storage-line">' + icon('folder')
       + '<span>已用 <b>' + fmtBytes(state.storage.bytes) + '</b> · 剩余 ' + fmtBytes(state.storage.free) + '</span></div>'
       + '<div style="font-size:10px;color:var(--faint);margin-top:5px">下载保存在应用私有目录，卸载应用会一并清除。</div></div>'
       + '<div id="dl-list">' + downloadsListHtml() + '</div>';
-    return { html: shell(content, 'downloads'), tab: 'downloads' };
+    return { html: shell(content, 'downloads', 'screen-flush'), tab: 'downloads' };
   }
   function downloadsListHtml() {
     if (!state.downloads.length) {
@@ -2091,16 +2668,18 @@
     return { cls: '', label: item.status || '等待中' };
   }
   function downloadActions(item, st) {
+    const title = item.titleZh || item.titleJp || '作品';
     let html = '';
     if (item.status === 'downloading') {
-      html += '<button class="btn btn-ghost" data-action="pause-dl" data-key="' + esc(item.key) + '">' + icon('pause') + '暂停</button>';
+      html += '<button class="btn btn-ghost icon-round" data-action="pause-dl" data-key="' + esc(item.key) + '" aria-label="暂停下载《' + esc(title) + '》" title="暂停">' + icon('pause') + '</button>';
     } else if (item.status === 'done') {
-      html += '<button class="btn btn-primary" data-action="read-dl" data-key="' + esc(item.key) + '">' + icon('play') + '阅读</button>';
+      html += '<button class="btn btn-primary icon-round" data-action="read-dl" data-key="' + esc(item.key) + '" aria-label="阅读《' + esc(title) + '》" title="阅读">' + icon('play') + '</button>';
     } else {
-      html += '<button class="btn btn-primary" data-action="resume-dl" data-key="' + esc(item.key) + '">' + icon('download') + (item.status === 'error' ? '重试' : '继续') + '</button>';
+      const lbl = item.status === 'error' ? '重试' : '继续';
+      html += '<button class="btn btn-primary icon-round" data-action="resume-dl" data-key="' + esc(item.key) + '" aria-label="' + lbl + '下载《' + esc(title) + '》" title="' + lbl + '下载">' + icon('download') + '</button>';
     }
-    html += '<button class="btn btn-ghost" data-action="delete-dl" data-key="' + esc(item.key) + '">' + icon('trash') + '删除</button>';
-    if (item.status !== 'done') html += '<button class="btn btn-ghost" data-action="open-dl-book" data-key="' + esc(item.key) + '">详情</button>';
+    html += '<button class="btn btn-ghost icon-round" data-action="delete-dl" data-key="' + esc(item.key) + '" aria-label="删除《' + esc(title) + '》的下载" title="删除">' + icon('trash') + '</button>';
+    if (item.status !== 'done') html += '<button class="btn btn-ghost icon-round" data-action="open-dl-book" data-key="' + esc(item.key) + '" aria-label="《' + esc(title) + '》详情" title="详情">' + icon('info') + '</button>';
     return html;
   }
   function updateDownloadsDom() {
@@ -2389,22 +2968,43 @@
     checkAppUpdate(false);
   }
   function applySettingsModule() {
-    const map = { '外观': 'general', '阅读': 'general', '社区': 'community', '网页版': 'network', '网络线路': 'network', '代理': 'network', '存储': 'storage', '关于': 'about' };
+    const map = { '外观': 'general', '阅读': 'general', '书架与订阅': 'general', '账号': 'general', '隐私': 'general', '社区': 'general', '网页版': 'network', '网络线路': 'network', '代理': 'network', '存储': 'storage', '备份与恢复': 'storage', '关于': 'about' };
+    let found = false;
     document.querySelectorAll('.setting-group').forEach(g => {
       const h = g.querySelector('h3');
-      const module = map[(h && h.textContent || '').trim()] || 'general';
-      g.style.display = module === state.settingsModule ? '' : 'none';
+      const module = g.getAttribute('data-module') || map[(h && h.textContent || '').trim()] || 'general';
+      const show = module === state.settingsModule;
+      if (show) found = true;
+      g.style.display = show ? '' : 'none';
     });
+    if (!found) {
+      state.settingsModule = 'general';
+      document.querySelectorAll('.setting-group').forEach(g => {
+        const h = g.querySelector('h3');
+        const module = g.getAttribute('data-module') || map[(h && h.textContent || '').trim()] || 'general';
+        g.style.display = module === 'general' ? '' : 'none';
+      });
+    }
     document.querySelectorAll('.module-tabs button').forEach(b => b.classList.toggle('active', b.getAttribute('data-module') === state.settingsModule));
   }
   function settingsView() {
     const p = state.proxy || {};
     const test = state.proxyResult;
-    const content = topbar({ logo: true, brand: true })
-      + '<div class="section-head"><h2>我的</h2></div>'
+    const logged = !!state.auth.loggedIn;
+    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.0', ''));
+    const profile = '<section class="profile-card">'
+      + '<div class="profile-head"><div class="profile-avatar">' + icon('user') + '</div>'
+      + '<div class="profile-info"><b>' + (logged ? esc(state.auth.user || '已登录') : '原站账号') + '</b>'
+      + '<span>' + (logged ? '已登录 · 注册约 ' + (state.auth.ageDays || 0) + ' 天' : '登录后可开启 R18 原生阅读、同步进度与参与讨论') + '</span></div></div>'
+      + '<div class="profile-actions"><button class="btn btn-sm btn-primary" data-action="open-login">' + (logged ? '账号管理' : '登录账号') + '</button>'
+      + '<button class="btn btn-sm btn-ghost" data-action="go-stats">阅读统计</button></div>'
+      + '<div class="profile-stats"><div><b>' + shelf.length + '</b><span>收藏</span></div>'
+      + '<div><b>' + Object.keys(progress).length + '</b><span>有进度</span></div>'
+      + '<div><b>' + ver + '</b><span>版本</span></div></div></section>';
+    const content = profile
       + '<div class="module-tabs">'
-      + [['general', '常用'], ['network', '网络'], ['community', '社区'], ['storage', '存储'], ['about', '关于']]
-        .map(m => '<button class="' + (state.settingsModule === m[0] ? 'active' : '') + '" data-action="settings-module" data-module="' + m[0] + '">' + m[1] + '</button>').join('')
+      + [['general', '常用', 'settings'], ['network', '网络', 'wifi'], ['storage', '存储', 'folder'], ['about', '关于', 'info']]
+        .map(m => '<button class="' + (state.settingsModule === m[0] ? 'active' : '') + '" data-action="settings-module" data-module="' + m[0] + '">' + icon(m[2]) + '<span>' + m[1] + '</span></button>').join('')
       + '</div>'
       + '<div class="setting-group"><h3>外观</h3><div class="setting-card">'
       + '<div class="setting-row"><div class="si">' + icon(settings.theme === 'dark' ? 'moon' : 'sun') + '</div><div class="st"><b>应用主题</b><span>跟随系统，或固定浅色 / 深色</span></div></div>'
@@ -2417,6 +3017,7 @@
       + '<div class="setting-group"><h3>阅读</h3><div class="setting-card">'
       + settingRow('type', '默认阅读设置', readerSummary(), 'open-reader-settings', 'chevron')
       + settingRow('book', '书架与进度', shelf.length + ' 本收藏 · ' + Object.keys(progress).length + ' 本有进度', 'go-shelf', 'chevron')
+      + settingRow('download', '下载管理', state.downloads.length + ' 本缓存 · 存储与导出', 'go-downloads', 'chevron')
       + '</div></div>'
 
       + '<div class="setting-group"><h3>书架与订阅</h3><div class="setting-card">'
@@ -2425,21 +3026,17 @@
       + '<div class="setting-row"><div class="si">' + icon('download') + '</div><div class="st"><b>自动下载新增章节</b><span>只下载新增部分，不动已有缓存</span></div><button class="switch ' + (settings.autoDownloadNew ? 'on' : '') + '" data-action="toggle-auto-download"></button></div>'
       + settingRow('star', '阅读统计', '阅读时长、章节、趋势和年度报告', 'go-stats', 'chevron')
       + '</div></div>'
-      + '<div class="setting-group"><h3>账号</h3><div class="setting-card">'
-      + settingRow('user', state.auth.loggedIn ? '已登录' : '登录原站账号', state.auth.loggedIn ? (state.auth.user + ' · 注册约 ' + (state.auth.ageDays || 0) + ' 天') : '登录后可开启 R18 原生阅读；账号需满足原站权限', 'open-login', 'chevron')
-      + '</div></div>'
-
       + '<div class="setting-group"><h3>隐私</h3><div class="setting-card">'
       + settingRow('user', state.privacy.hasPin ? '隐私锁已开启' : '隐私锁未开启', state.privacy.hasPin ? '冷启动需要 PIN；可隐藏最近任务和截图' : '设置 PIN，避免别人打开你的书架', 'open-privacy', 'chevron')
+      + '</div></div>'
+
+      + '<div class="setting-group"><h3>社区</h3><div class="setting-card">'
+      + settingRow('forum', '小说讨论区', '官方论坛，登录后可发主题、回复和讨论', 'open-forum', 'chevron')
       + '</div></div>'
 
       + '<div class="setting-group"><h3>备份与恢复</h3><div class="setting-card">'
       + settingRow('download', '导出备份', '书架、阅读进度、搜索记录、阅读设置和 R18 开关', 'export-backup', 'chevron')
       + settingRow('folder', '恢复备份', '从 Novelia JSON 备份恢复；不包含已下载章节和登录令牌', 'import-backup', 'chevron')
-      + '</div></div>'
-
-      + '<div class="setting-group"><h3>社区</h3><div class="setting-card">'
-      + settingRow('forum', '小说讨论区', '官方论坛，登录后可发主题、回复和讨论', 'open-forum', 'chevron')
       + '</div></div>'
 
       + '<div class="setting-group"><h3>网页版</h3><div class="setting-card">'
@@ -2475,7 +3072,7 @@
 
       + '<div class="setting-group"><h3>关于</h3><div class="setting-card"><div class="about-card">'
       + '<div class="logo">N</div><b>Novelia 阅读</b>'
-      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '1.7.19', '1.0.1')) + '</p>'
+      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.0', '1.0.1')) + '</p>'
       + '<p>内容来自 <span style="color:var(--primary)">轻小说机翻机器人</span>。本应用只提供阅读与缓存工具，不存储、不传播作品内容，版权归原作者与站点所有。</p>'
       + '<div class="divider"></div>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="refresh-usage">'
@@ -2486,21 +3083,23 @@
       + '<div class="si">' + icon('wifi') + '</div><div class="st"><b>在线人数</b><span id="online-count">点击刷新</span></div>'
       + '<div class="sv">' + icon('refresh') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="check-app-update">'
-      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '1.7.19', '1.5.0')) + '</span></div>'
+      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.0', '1.5.0')) + '</span></div>'
       + '<div class="sv">' + icon('right') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="open-feedback">'
       + '<div class="si">' + icon('edit') + '</div><div class="st"><b>问题反馈</b><span>Bug、建议、内容问题，直接发送到服务器</span></div>'
       + '<div class="sv">' + icon('right') + '</div></button>'
+      + '<button class="setting-row" style="width:100%;text-align:left" data-action="open-licenses">'
+      + '<div class="si">' + icon('info') + '</div><div class="st"><b>开源许可</b><span>Material Symbols · Noto Sans SC · Motion · animate.css</span></div>'
+      + '<div class="sv">' + icon('right') + '</div></button>'
       + '<div class="divider"></div>'
       + '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">'
-      + '<button class="btn btn-sm btn-ghost" data-action="open-site">访问原站</button>'
       + '<button class="btn btn-sm btn-ghost" data-action="share-app">分享应用</button>'
       + '<button class="btn btn-sm btn-ghost" data-action="exit-app">退出</button>'
       + '</div></div></div></div>'
       + '<div style="height:10px"></div>';
     setTimeout(loadUsage, 80);
     setTimeout(applySettingsModule, 0);
-    return { html: shell(content, 'settings'), tab: 'settings' };
+    return { html: shell(content, 'settings', 'screen-flush'), tab: 'settings' };
   }
   async function loadUsage(force) {
     const u = state.usage;
@@ -2719,7 +3318,7 @@
       closeConfirm();
       const wrap = document.createElement('div');
       wrap.className = 'confirm-wrap';
-      wrap.innerHTML = '<div class="confirm-card"><h3>' + esc(title) + '</h3><p>' + esc(message) + '</p>'
+      wrap.innerHTML = '<div class="confirm-card animate__animated animate__zoomIn animate__faster"><h3>' + esc(title) + '</h3><p>' + esc(message) + '</p>'
         + '<div style="display:flex;gap:9px"><button class="btn btn-ghost" data-cancel style="flex:1">取消</button>'
         + '<button class="btn ' + (danger ? 'btn-danger' : 'btn-primary') + '" data-ok style="flex:1">' + esc(okText || '确定') + '</button></div></div>';
       document.body.appendChild(wrap);
@@ -2810,9 +3409,26 @@
       }
       case 'provider': {
         const p = el.getAttribute('data-provider');
+        if (state.sheet) closeSheet();
         if (state.home.provider !== p) { state.home.provider = p; state.home.items = []; state.home.pageCount = 1; loadHome(0); }
         break;
       }
+      case 'open-source-sheet':
+        showSourceSheet();
+        break;
+      case 'home-feed': {
+        const f = el.getAttribute('data-feed') || 'update';
+        if (state.home.feed !== f) {
+          state.home.feed = f;
+          saveJSON('nr.homeFeed', f);
+          state.home.items = []; state.home.pageCount = 1;
+          loadHome(0);
+        }
+        break;
+      }
+      case 'go-downloads':
+        navigate('#/downloads');
+        break;
       case 'refresh-home':
         loadHome(0);
         break;
@@ -2848,6 +3464,7 @@
         break;
       }
       case 'search-sort': {
+        if (state.sheet) closeSheet();
         state.search.sort = parseInt(el.getAttribute('data-sort') || '0', 10) || 0;
         state.search.items = []; state.search.page = 0; state.search.done = false; state.search.ran = false;
         syncSearchUrl();
@@ -2855,12 +3472,14 @@
         break;
       }
       case 'search-type':
+        if (state.sheet) closeSheet();
         state.search.type = parseInt(el.getAttribute('data-value') || '0', 10) || 0;
         state.search.items = []; state.search.page = 0; state.search.done = false; state.search.ran = false;
         syncSearchUrl();
         if (state.search.q || state.search.tags.length) runSearch(true); else render();
         break;
       case 'search-translate':
+        if (state.sheet) closeSheet();
         state.search.translate = parseInt(el.getAttribute('data-value') || '0', 10) || 0;
         state.search.items = []; state.search.page = 0; state.search.done = false; state.search.ran = false;
         syncSearchUrl();
@@ -2880,6 +3499,9 @@
         break;
       case 'open-tag-sheet':
         openTagSheet();
+        break;
+      case 'open-search-filters':
+        showSearchFilters();
         break;
       case 'clear-tags':
         state.search.tags = [];
@@ -3004,11 +3626,29 @@
         state.tocLimit += 150;
         { const list = $('#toc-list'); if (list) list.innerHTML = tocListHtml(); }
         break;
+      case 'toc-toggle':
+        state.tocCollapsed = !state.tocCollapsed;
+        render();
+        break;
+      case 'toc-group-toggle': {
+        const gi = parseInt(el.getAttribute('data-group') || '0', 10) || 0;
+        const groups = tocGroups();
+        const g = groups[gi];
+        const prog = state.book ? progress[state.book._key] : null;
+        const hasCurrent = g && prog && g.items.some(x => x.item.chapterId === prog.chapterId);
+        const cur = state.tocGroupsOpen[gi] != null ? state.tocGroupsOpen[gi] : (hasCurrent || gi === 0);
+        state.tocGroupsOpen[gi] = !cur;
+        { const list = $('#toc-list'); if (list) list.innerHTML = tocListHtml(); }
+        break;
+      }
       case 'intro-toggle': {
         const t = $('#intro-text');
         if (t) {
           t.classList.toggle('open');
-          el.textContent = t.classList.contains('open') ? '收起' : '展开全部';
+          const opened = t.classList.contains('open');
+          el.innerHTML = icon(opened ? 'up' : 'down');
+          el.setAttribute('aria-label', opened ? '收起简介' : '展开全部简介');
+          el.setAttribute('title', opened ? '收起' : '展开全部');
         }
         break;
       }
@@ -3104,14 +3744,37 @@
         state.shelfSelected = new Set();
         render();
         break;
+      case 'shelf-view': {
+        const dv = el.getAttribute('data-view');
+        const v = (dv === 'list' || dv === 'spine') ? dv : 'grid';
+        state.shelfView = v;
+        saveJSON('nr.shelfView', v);
+        render();
+        break;
+      }
+      case 'shelf-spine-prev':
+        spine3dStep(-1);
+        break;
+      case 'shelf-spine-next':
+        spine3dStep(1);
+        break;
+      case 'shelf-spine-pick':
+        spine3dSpringTo(parseInt(el.getAttribute('data-index') || '0', 10) || 0);
+        break;
       case 'shelf-filter': {
         const kind = el.getAttribute('data-kind') || 'status';
         const val = el.getAttribute('data-value') || 'all';
         if (kind === 'cat') state.shelfFilter.cat = val;
+        else if (kind === 'tag') state.shelfFilter.tag = val;
+        else if (kind === 'sort') state.shelfFilter.sort = val;
         else state.shelfFilter.status = val;
+        if (state.sheet) closeSheet();
         render();
         break;
       }
+      case 'open-shelf-filters':
+        showShelfFilters();
+        break;
       case 'shelf-add-category': {
         const name = String(prompt('新分类名称') || '').trim();
         if (name && categories.indexOf(name) < 0) { categories.push(name); saveShelf(); render(); }
@@ -3162,7 +3825,7 @@
         break;
       }
       case 'apply-bulk-status': {
-        const v = el.getAttribute('data-value') || 'want';
+        const v = el.getAttribute('data-value') || 'reading';
         shelf.forEach(x => { if (state.shelfSelected.has(x.key)) x.status = v; });
         saveShelf(); closeSheet(); render(); toast('已修改状态');
         break;
@@ -3470,6 +4133,9 @@
       case 'wenku-read':
         readWenkuVolume(el.getAttribute('data-id'), el.getAttribute('data-vid'), el.getAttribute('data-translator'), el.getAttribute('data-title'));
         break;
+      case 'wenku-toggle-shelf':
+        wenkuToggleShelf(el.getAttribute('data-id') || state.wenkuBookId);
+        break;
       case 'wenku-web':
         if (native && native.openWeb) { try { native.openWeb('https://books.fishhawk.top/wenku/' + encodePath(el.getAttribute('data-id') || '')); } catch (e) {} }
         break;
@@ -3481,6 +4147,17 @@
         break;
       case 'open-feedback':
         openFeedback();
+        break;
+      case 'open-licenses':
+        showSheet('<h2>开源许可与版权声明</h2><p class="sheet-sub">本应用使用了以下开源项目与字体，许可证文本随应用内置。</p>'
+          + '<div class="license-box">'
+          + '<b>Material Symbols Rounded</b><span>Google · Apache License 2.0</span>'
+          + '<b>Noto Sans SC</b><span>Google Fonts · SIL Open Font License 1.1</span>'
+          + '<b>Motion</b><span>Framer / Motion.dev · MIT License</span>'
+          + '<b>animate.css</b><span>Animate.css · MIT License</span>'
+          + '<b>轻小说文库 Android 设计参考</b><span>MewX / light-novel-library_Wenku8_Android · UI 设计规范参考，未使用其品牌图标与素材</span>'
+          + '</div>'
+          + '<div class="sheet-actions"><button class="btn btn-primary btn-block" data-action="close-sheet">关闭</button></div>');
         break;
       case 'send-feedback-server':
         sendFeedbackServer();
@@ -3605,7 +4282,7 @@
         if (native && native.openExternal) { try { native.openExternal('https://books.fishhawk.top/'); } catch (e) {} }
         break;
       case 'share-app':
-        if (native && native.share) { try { native.share('Novelia 阅读 1.7.6 · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
+        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.0', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
         break;
       case 'exit-app':
         if (native && native.exit) { try { native.exit(); } catch (e) {} }
@@ -3641,6 +4318,12 @@
     }
   });
   document.addEventListener('input', e => {
+    if (e.target && e.target.id === 'spine-range') {
+      spine3dStopAnim();
+      spine3d.focus = parseFloat(e.target.value) || 0;
+      spine3dRender();
+      return;
+    }
     if (e.target && e.target.id === 'shelf-q') {
       state.shelfFilter.q = e.target.value;
       const cards = $('.shelf-filtered-list');
@@ -3674,6 +4357,9 @@
     if (e.target && e.target.id === 'shelf-sort') {
       state.shelfFilter.sort = e.target.value; render(); return;
     }
+    if (e.target && e.target.id === 'spine-range') {
+      spine3dSpringTo(Math.round(parseFloat(e.target.value) || 0)); return;
+    }
     if (e.target && e.target.id === 'rs-engine') {
       setReaderSetting('engine', e.target.value);
     } else if (e.target && e.target.id === 'rs-animation') {
@@ -3682,6 +4368,23 @@
   });
 
   window.addEventListener('hashchange', onRoute);
+  document.addEventListener('pointerdown', function (e) {
+    const host = e.target && e.target.closest ? e.target.closest('button:not(.tab), .book-row, .home-module, .forum-item, .wenku-card, .chip, .shelf-card, .dl-card') : null;
+    if (!host || host.disabled) return;
+    try {
+      const r = host.getBoundingClientRect();
+      const size = Math.max(r.width, r.height) * 1.7;
+      const ink = document.createElement('span');
+      ink.className = 'ripple-ink';
+      ink.style.width = ink.style.height = size + 'px';
+      const cx = (typeof e.clientX === 'number' && e.clientX) ? e.clientX : r.left + r.width / 2;
+      const cy = (typeof e.clientY === 'number' && e.clientY) ? e.clientY : r.top + r.height / 2;
+      ink.style.left = (cx - r.left - size / 2) + 'px';
+      ink.style.top = (cy - r.top - size / 2) + 'px';
+      host.appendChild(ink);
+      setTimeout(function () { try { ink.remove(); } catch (err) {} }, 640);
+    } catch (err) {}
+  }, { passive: true });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { state.hiddenAt = Date.now(); return; }
     sendHeartbeat();
@@ -3698,8 +4401,13 @@
       if (btn) btn.click();
     }
   });
+  let scrollRaf = 0;
   window.addEventListener('scroll', function () {
-    document.body.classList.toggle('scrolled', window.scrollY > 8);
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(function () {
+      scrollRaf = 0;
+      document.body.classList.toggle('scrolled', window.scrollY > 8);
+    });
   }, { passive: true });
   window.addEventListener('pageshow', function () {
     // Returning from the reader via bfcache: refresh local progress and theme.
@@ -3713,7 +4421,7 @@
       if (p && p.chapterId) {
         x.lastReadAt = Math.max(x.lastReadAt || 0, p.updatedAt || 0);
         if (p.percent >= 0.995) x.status = 'read';
-        else if (x.status === 'want') x.status = 'reading';
+        else if (x.status !== 'read') x.status = 'reading';
       }
     });
     saveShelf();

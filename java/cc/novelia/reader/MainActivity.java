@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.speech.tts.TextToSpeech;
 import android.util.Log;
+import android.view.Display;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -67,10 +68,11 @@ public class MainActivity extends Activity {
         webView = new WebView(this);
         webView.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        webView.setBackgroundColor(0xFFF5F7F4);
+        webView.setBackgroundColor(0xFFF5F5F5);
         configure(webView);
         webView.clearCache(true);
         setContentView(webView);
+        applyHighRefreshRate();
         setupInsets();
         applyPrivacyFlags();
         initTts();
@@ -86,6 +88,31 @@ public class MainActivity extends Activity {
         try {
             if (Privacy.hasPin(this) && Privacy.hideRecents(this)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        } catch (Exception ignored) {}
+    }
+
+    /** Request the highest refresh rate mode at the current resolution so WebView renders up to 120Hz. */
+    private void applyHighRefreshRate() {
+        try {
+            Display display = getWindowManager().getDefaultDisplay();
+            Display.Mode current = display.getMode();
+            Display.Mode best = current;
+            float bestRate = current.getRefreshRate();
+            for (Display.Mode m : display.getSupportedModes()) {
+                if (m.getPhysicalWidth() == current.getPhysicalWidth()
+                        && m.getPhysicalHeight() == current.getPhysicalHeight()
+                        && m.getRefreshRate() > bestRate + 0.01f) {
+                    best = m;
+                    bestRate = m.getRefreshRate();
+                }
+            }
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.preferredDisplayModeId = best.getModeId();
+            lp.preferredRefreshRate = best.getRefreshRate();
+            getWindow().setAttributes(lp);
+            if (Build.VERSION.SDK_INT >= 31) {
+                try { getWindow().setFrameRateBoostOnTouchEnabled(true); } catch (Exception ignored) {}
+            }
         } catch (Exception ignored) {}
     }
 
@@ -188,6 +215,10 @@ public class MainActivity extends Activity {
     }
 
     private void configure(WebView w) {
+        w.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        w.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        w.setVerticalScrollBarEnabled(false);
+        w.setHorizontalScrollBarEnabled(false);
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -301,7 +332,7 @@ public class MainActivity extends Activity {
 
     public void setDark(boolean value) {
         dark = value;
-        int bg = value ? 0xFF101512 : 0xFFF5F7F4;
+        int bg = value ? 0xFF111312 : 0xFFF5F5F5;
         runOnUiThread(() -> {
             try {
                 getWindow().setStatusBarColor(bg);
@@ -323,6 +354,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 if (webView != null) webView.setBackgroundColor(bg);
+                getWindow().getDecorView().setBackgroundColor(bg);
             } catch (Exception ignored) {}
         });
     }
@@ -599,6 +631,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         applyPrivacyFlags();
+        applyHighRefreshRate();
         if (webView != null) {
             webView.onResume();
             webView.evaluateJavascript("window.App&&window.App.onResume&&window.App.onResume();", null);
