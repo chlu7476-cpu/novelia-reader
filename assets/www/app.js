@@ -60,6 +60,62 @@
     return t ? t.label : tag;
   }
 
+  let wenkuIndexPromise = null;
+  function loadWenkuIndex() {
+    if (window.WENKU_INDEX && window.WENKU_INDEX.length) return Promise.resolve(window.WENKU_INDEX);
+    if (wenkuIndexPromise) return wenkuIndexPromise;
+    wenkuIndexPromise = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = 'wenku-index.js';
+      sc.onload = () => { wenkuIndexPromise = null; resolve(window.WENKU_INDEX || []); };
+      sc.onerror = () => { wenkuIndexPromise = null; reject(new Error('文库索引加载失败')); };
+      document.head.appendChild(sc);
+    });
+    return wenkuIndexPromise;
+  }
+  function simplifyText(s) {
+    const m = window.WENKU_SIMPLIFY_MAP || {};
+    let out = '';
+    const str = String(s == null ? '' : s).normalize('NFKC').toLowerCase();
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      out += (m[ch] || ch);
+    }
+    return out;
+  }
+  function normSearchText(s) { return simplifyText(s).replace(/\s+/g, ''); }
+  function wenkuRowToItem(r) {
+    return { providerId: 'wenku', novelId: r[0], titleZh: r[1], titleJp: r[2], author: r[3], cover: r[4], level: r[5], total: r[6] || 0, wenku: true };
+  }
+  async function searchWenkuIndex(q, level) {
+    const idx = await loadWenkuIndex();
+    const raw = String(q || '').trim();
+    if (!raw) return [];
+    const tokens = raw.split(/\s+/).map(normSearchText).filter(Boolean);
+    if (!tokens.length) return [];
+    const out = [];
+    for (let i = 0; i < idx.length; i++) {
+      const r = idx[i];
+      if (!r) continue;
+      if (level && Number(r[5]) !== Number(level)) continue;
+      const hay = r[7] || normSearchText([r[1], r[2], r[3]].join(' '));
+      let hit = true;
+      for (let k = 0; k < tokens.length; k++) {
+        if (hay.indexOf(tokens[k]) < 0) { hit = false; break; }
+      }
+      if (hit) out.push(r);
+    }
+    // exact author/title match first, then author matches
+    out.sort((a, b) => {
+      const na = normSearchText(a[3]), nb = normSearchText(b[3]);
+      const ta = normSearchText(a[1]), tb = normSearchText(b[1]);
+      const qn = tokens.join('');
+      const sa = (na === qn ? 3 : ta === qn ? 4 : na.indexOf(qn) >= 0 ? 2 : ta.indexOf(qn) >= 0 ? 1 : 0);
+      const sb = (nb === qn ? 3 : tb === qn ? 4 : nb.indexOf(qn) >= 0 ? 2 : tb.indexOf(qn) >= 0 ? 1 : 0);
+      return sb - sa;
+    });
+    return out.slice(0, 60).map(wenkuRowToItem);
+  }
   const EMPTY_BOOK = { titleZh: '', titleJp: '轻小说', type: '', attentions: [], keywords: [], total: 0, downloadable: 0 };
   const DEFAULT_SETTINGS = {
     theme: 'auto',
@@ -937,9 +993,11 @@
   function bookRow(item) {
     const p = item.providerId || '';
     const n = item.novelId || '';
+    const isWenku = p === 'wenku';
     const title = item.titleZh || item.titleJp || '';
-    const providerLabel = (PROVIDERS[p] || {}).label || p;
+    const providerLabel = isWenku ? (item.author || '文库') : ((PROVIDERS[p] || {}).label || p);
     const tags = [];
+    if (isWenku) tags.push('<span class="tag green">文库</span>');
     if (item.type) tags.push('<span class="tag green">' + esc(item.type) + '</span>');
     (item.keywords || []).slice(0, 4).forEach(k => tags.push('<span class="tag">' + esc(tagLabel(k)) + '</span>'));
     (item.attentions || []).slice(0, 2).forEach(a => tags.push('<span class="tag red">' + esc(a) + '</span>'));
@@ -947,13 +1005,14 @@
     else if (item.gpt > 0) tags.push('<span class="tag">GPT ' + fmtNum(item.gpt) + '</span>');
     const excerpt = item.titleZh && item.titleJp ? item.titleJp : '';
     const date = fmtDate(item.updateAt);
-    return '<a class="book-row" href="#/book/' + encodePath(p) + '/' + encodePath(n) + '">'
-      + coverHtml(title, { cat: (PROVIDERS[p] || {}).short || p })
+    const href = isWenku ? '#/wenku/' + encodePath(n) : '#/book/' + encodePath(p) + '/' + encodePath(n);
+    return '<a class="book-row" href="' + href + '">'
+      + coverHtml(title, { cat: isWenku ? '文库' : ((PROVIDERS[p] || {}).short || p), cover: isWenku ? item.cover : '' })
       + '<div class="book-main"><h3>' + esc(title) + '</h3>'
       + (providerLabel ? '<div class="book-author">' + esc(providerLabel) + '</div>' : '')
       + '<div class="book-meta">' + tags.join('') + '</div>'
       + (excerpt ? '<div class="book-excerpt">' + esc(excerpt) + '</div>' : '')
-      + '<div class="book-footer"><span>' + fmtNum(item.total) + ' 章</span>' + (date ? '<span>' + date + '</span>' : '') + '</div>'
+      + '<div class="book-footer"><span>' + (isWenku ? fmtNum(item.total) + ' 卷' : fmtNum(item.total) + ' 章') + '</span>' + (date ? '<span>' + date + '</span>' : '') + '</div>'
       + '</div></a>';
   }
   function skeletonRows(n) {
@@ -1019,12 +1078,46 @@
     if (state.route.name === 'wenku' && !state.route.seg[1]) render();
     try {
       const lv = R18_ENABLED ? (w.level || 0) : ([1, 2, 3, 4].indexOf(Number(w.level)) >= 0 ? Number(w.level) : 1);
-      const data = await apiJson('wenku?page=' + w.page + '&pageSize=20&level=' + lv + '&query=' + encodePath(w.query || ''));
-      const rawW = Array.isArray(data.items) ? data.items : [];
-      w.items = R18_ENABLED ? rawW : rawW.filter(it => !isR18Item(it));
-      w.pageCount = Math.max(1, Number(data.pageNumber) || 1);
-      w.page = page;
-      w.error = '';
+      const query = String(w.query || '').trim();
+      const allowLocal = query && (!R18_ENABLED || [5, 6].indexOf(lv) < 0);
+      if (allowLocal) {
+        let rows = [];
+        try {
+          const idx = await loadWenkuIndex();
+          const qn = normSearchText(query);
+          const tokens = query.split(/\s+/).map(normSearchText).filter(Boolean);
+          for (let i = 0; i < idx.length; i++) {
+            const r = idx[i];
+            if (!r) continue;
+            if (lv && Number(r[5]) !== lv) continue;
+            const hay = r[7] || normSearchText([r[1], r[2], r[3]].join(' '));
+            let hit = true;
+            for (let k = 0; k < tokens.length; k++) if (hay.indexOf(tokens[k]) < 0) { hit = false; break; }
+            if (hit) rows.push(r);
+          }
+          const qnAll = tokens.join('');
+          rows.sort((a, b) => {
+            const sa = (normSearchText(a[3]).indexOf(qnAll) >= 0 ? 2 : 0) + (normSearchText(a[1]).indexOf(qnAll) >= 0 ? 1 : 0);
+            const sb = (normSearchText(b[3]).indexOf(qnAll) >= 0 ? 2 : 0) + (normSearchText(b[1]).indexOf(qnAll) >= 0 ? 1 : 0);
+            return sb - sa;
+          });
+          const pageSize = 20;
+          const start = w.page * pageSize;
+          w.items = rows.slice(start, start + pageSize).map(r => ({ id: r[0], titleZh: r[1], title: r[2], cover: r[4], level: r[5] }));
+          w.pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+          w.page = page;
+          w.error = '';
+        } catch (e) {
+          w.error = e.message || '文库搜索失败';
+        }
+      } else {
+        const data = await apiJson('wenku?page=' + w.page + '&pageSize=20&level=' + lv + '&query=' + encodePath(w.query || ''));
+        const rawW = Array.isArray(data.items) ? data.items : [];
+        w.items = R18_ENABLED ? rawW : rawW.filter(it => !isR18Item(it));
+        w.pageCount = Math.max(1, Number(data.pageNumber) || 1);
+        w.page = page;
+        w.error = '';
+      }
     } catch (e) {
       w.error = e.message || '文库加载失败';
     }
@@ -1263,9 +1356,9 @@
   }
   function searchView() {
     const s = state.search;
-    const chips = ['all'].concat(PROVIDER_ORDER).map(p =>
+    const chips = ['all'].concat(PROVIDER_ORDER).concat(['wenku']).map(p =>
       '<button class="chip ' + (s.provider === p ? 'active' : '') + '" data-action="search-provider" data-provider="' + p + '">'
-      + (p === 'all' ? '全部书源' : PROVIDERS[p].label) + '</button>'
+      + (p === 'all' ? '全部书源' : (p === 'wenku' ? '文库' : PROVIDERS[p].label)) + '</button>'
     ).join('');
     const filterCount = (Number(s.sort || 0) ? 1 : 0) + (Number(s.type || 0) ? 1 : 0) + (Number(s.translate || 0) ? 1 : 0);
     const tools = '<div class="search-tools">'
@@ -1290,7 +1383,7 @@
     } else if (!s.loading && s.items.length === 0) {
       body = emptyState('search', '没有找到结果', '换个关键词或标签，或切换单个书源试试。', '', '');
     } else {
-      body = '<div class="search-meta"><span>「' + esc(title) + '」 · ' + s.items.length + ' 个结果</span><span>' + (s.provider === 'all' ? '全部书源' : PROVIDERS[s.provider].label) + '</span></div>'
+      body = '<div class="search-meta"><span>「' + esc(title) + '」 · ' + s.items.length + ' 个结果</span><span>' + (s.provider === 'all' ? '全部书源' : (s.provider === 'wenku' ? '文库' : PROVIDERS[s.provider].label)) + '</span></div>'
         + '<div class="book-list">' + s.items.map(bookRow).join('') + '</div>';
       if (s.loading) body += '<div class="load-more"><span class="btn btn-sm btn-ghost"><span class="spin"></span> 加载中</span></div>';
       else body += pageNavHtml('search', s.page, s.pageCount);
@@ -1347,7 +1440,7 @@
     s.ran = true;
     if (q) addRecent(q);
     if (state.route.name === 'search') render();
-    const list = s.provider === 'all' ? PROVIDER_ORDER : [s.provider];
+    const list = s.provider === 'all' ? PROVIDER_ORDER : (s.provider === 'wenku' ? [] : [s.provider]);
     const path = p => 'novel?page=' + target + '&pageSize=15&level=' + ((R18_ENABLED && state.r18) ? 2 : 1) + '&provider=' + encodePath(p)
       + '&query=' + encodePath(effective) + '&sort=' + (s.sort || 0)
       + '&type=' + (s.type || 0) + '&translate=' + (s.translate || 0);
@@ -1362,7 +1455,12 @@
         pageCount = Math.max(pageCount, Number(r.value.pageNumber) || 1);
       }
     });
-    if (ok === 0) {
+    let localItems = [];
+    if (target === 0 && q && (s.provider === 'all' || s.provider === 'wenku')) {
+      try { localItems = await searchWenkuIndex(q, 0); } catch (e) { localItems = []; }
+      if (seq !== searchSeq) return;
+    }
+    if (ok === 0 && list.length > 0 && localItems.length === 0) {
       s.error = settled[0] && settled[0].reason ? settled[0].reason.message : '搜索失败';
     } else {
       const seen = new Set();
@@ -1373,11 +1471,19 @@
         seen.add(k);
         return true;
       });
+      if (list.length === 0 || s.provider === 'all') items = localItems.concat(items);
       items.sort((a, b) => (b.updateAt || 0) - (a.updateAt || 0));
+      if (s.provider === 'all') {
+        // keep wenku matches at top
+        const wFirst = items.filter(it => it.providerId === 'wenku');
+        const rest = items.filter(it => it.providerId !== 'wenku');
+        items = wFirst.concat(rest);
+      }
       s.items = items;
       s.page = target;
-      s.pageCount = pageCount;
-      s.done = target >= pageCount - 1;
+      s.pageCount = list.length === 0 ? 1 : pageCount;
+      s.done = list.length === 0 ? true : (target >= pageCount - 1);
+      if (localItems.length && list.length > 0) s.done = target >= pageCount - 1;
       s.error = '';
     }
     s.loading = false;
@@ -3025,7 +3131,7 @@
     const p = state.proxy || {};
     const test = state.proxyResult;
     const logged = !!state.auth.loggedIn;
-    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.1', ''));
+    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.2', ''));
     const profile = '<section class="profile-card">'
       + '<div class="profile-head"><div class="profile-avatar">' + icon('user') + '</div>'
       + '<div class="profile-info"><b>' + (logged ? esc(state.auth.user || '已登录') : '原站账号') + '</b>'
@@ -3106,7 +3212,7 @@
 
       + '<div class="setting-group"><h3>关于</h3><div class="setting-card"><div class="about-card">'
       + '<div class="logo">N</div><b>Novelia 阅读</b>'
-      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.1', '1.0.1')) + '</p>'
+      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.2', '1.0.1')) + '</p>'
       + '<p>内容来自 <span style="color:var(--primary)">轻小说机翻机器人</span>。本应用只提供阅读与缓存工具，不存储、不传播作品内容，版权归原作者与站点所有。</p>'
       + '<div class="divider"></div>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="refresh-usage">'
@@ -3117,7 +3223,7 @@
       + '<div class="si">' + icon('wifi') + '</div><div class="st"><b>在线人数</b><span id="online-count">点击刷新</span></div>'
       + '<div class="sv">' + icon('refresh') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="check-app-update">'
-      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.1', '1.5.0')) + '</span></div>'
+      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.2', '1.5.0')) + '</span></div>'
       + '<div class="sv">' + icon('right') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="open-feedback">'
       + '<div class="si">' + icon('edit') + '</div><div class="st"><b>问题反馈</b><span>Bug、建议、内容问题，直接发送到服务器</span></div>'
@@ -4318,7 +4424,7 @@
         if (native && native.openExternal) { try { native.openExternal('https://books.fishhawk.top/'); } catch (e) {} }
         break;
       case 'share-app':
-        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.1', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
+        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.2', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
         break;
       case 'exit-app':
         if (native && native.exit) { try { native.exit(); } catch (e) {} }

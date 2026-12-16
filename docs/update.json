@@ -1,10 +1,10 @@
 {
-  "versionCode": 111,
-  "versionName": "2.0.1",
-  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.1.apk",
-  "notes": "2.0.1：公开版移除 R18 内容入口与相关设置，自动过滤 Web 书源中带 R18 标签的作品，文库仅保留轻小说 / 轻文学 / 文学 / 非小说分类；修复封面书名排版。",
-  "size": 10265871,
-  "sha256": "ddce3d91e8d6910e8046ca061ebd207d51cb81b8540ac2b5ad050d7878e8d994",
+  "versionCode": 112,
+  "versionName": "2.0.2",
+  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.2.apk",
+  "notes": "2.0.2：修复搜索作者无结果的问题——主搜索现同步检索文库，支持文库书名/作者搜索，并在搜索结果中显示文库作者；同时保留公开版无 R18 过滤。",
+  "size": 11715926,
+  "sha256": "d23b2775c9bb7cf90e7857bcd40b722c2b040bd8150f58a6b2662dc4a716ca7b",
   "minVersionCode": 0,
   "force": false,
   "notice": {
