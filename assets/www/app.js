@@ -1,5 +1,17 @@
 (function () {
   'use strict';
+  const EDITION = (typeof window !== 'undefined' && window.NOVELIA_EDITION === 'full') ? 'full' : 'pure';
+  const R18_ENABLED = EDITION === 'full';
+  function isR18Text(v) { return /R-?18|18禁|成人向|成人内容/i.test(String(v == null ? '' : v)); }
+  function isR18Item(obj) {
+    if (!obj) return false;
+    const lists = [obj.attentions, obj.keywords, obj.tags];
+    for (let i = 0; i < lists.length; i++) {
+      const arr = lists[i];
+      if (Array.isArray(arr) && arr.some(x => isR18Text(x))) return true;
+    }
+    return isR18Text(obj.level) || isR18Text(obj.titleZh) || isR18Text(obj.titleJp) || isR18Text(obj.title);
+  }
 
   /* ------------------------------------------------------------------ *
    *  Basics
@@ -281,12 +293,12 @@
   const state = {
     route: { name: 'home', seg: [], query: new URLSearchParams() },
     home: { provider: 'syosetu', feed: loadJSON('nr.homeFeed', 'update') || 'update', items: [], page: 0, pageCount: 1, loading: false, error: '', done: false, started: false },
-    wenku: { items: [], page: 0, pageCount: 1, level: 0, query: '', loading: false, error: '', started: false },
+    wenku: { items: [], page: 0, pageCount: 1, level: (R18_ENABLED ? 0 : 1), query: '', loading: false, error: '', started: false },
     wenkuBook: null, wenkuBookId: '', wenkuLoading: false, wenkuError: '',
     search: { q: '', provider: 'all', tags: [], sort: 0, type: 0, translate: 0, items: [], page: 0, pageCount: 1, loading: false, error: '', done: false, ran: false },
     webUrl: '',
     auth: { loggedIn: false, user: '', canR18: false, ageDays: 0 },
-    r18: !!loadJSON('nr.r18', false),
+    r18: R18_ENABLED && !!loadJSON('nr.r18', false),
     pendingR18: false,
     loggingIn: false,
     book: null,
@@ -358,10 +370,10 @@
     if (r.name === 'home') {
       if (!state.home.started && !state.home.items.length) {
         try {
-          const ck = 'nr.home.' + (state.r18 ? 2 : 1) + '.' + state.home.provider + '.' + (state.home.feed || 'update');
+          const ck = 'nr.home.' + ((R18_ENABLED && state.r18) ? 2 : 1) + '.' + state.home.provider + '.' + (state.home.feed || 'update');
           const c = loadJSON(ck, null);
           if (c && Array.isArray(c.items) && c.items.length) {
-            state.home.items = c.items;
+            state.home.items = R18_ENABLED ? c.items : c.items.filter(it => !isR18Item(it));
             state.home.pageCount = c.pageCount || 1;
             state.home.started = true;
           }
@@ -851,7 +863,8 @@
     } else if (h.items.length === 0) {
       listHtml = emptyState('book', '这里还没有内容', '换一个书源，或稍后再试。', '刷新', 'retry-home');
     } else {
-      listHtml = '<div class="book-list">' + h.items.map(bookRow).join('') + '</div>';
+      const safeItems = R18_ENABLED ? h.items : h.items.filter(it => !isR18Item(it));
+      listHtml = '<div class="book-list">' + safeItems.map(bookRow).join('') + '</div>';
       if (h.loading) listHtml += '<div class="load-more"><span class="btn btn-sm btn-ghost"><span class="spin"></span> 加载中</span></div>';
       else listHtml += pageNavHtml('home', h.page, h.pageCount);
     }
@@ -864,7 +877,7 @@
     ).join('') + '</div>';
     const sourceRow = '<div class="source-row">'
       + '<button class="source-trigger" data-action="open-source-sheet">' + icon('book')
-      + '<span>' + esc(PROVIDERS[h.provider].label) + (state.r18 ? ' · R18' : '') + '</span>' + icon('down') + '</button>'
+      + '<span>' + esc(PROVIDERS[h.provider].label) + ((R18_ENABLED && state.r18) ? ' · R18' : '') + '</span>' + icon('down') + '</button>'
       + '<button class="icon-btn" data-action="refresh-home" aria-label="刷新">' + icon('refresh') + '</button></div>';
     const content = searchPill + tabs + sourceRow
       + '<div id="home-list">' + listHtml + '</div>';
@@ -875,10 +888,10 @@
   function showSourceSheet() {
     const items = PROVIDER_ORDER.map(p => '<button class="opt ' + (state.home.provider === p ? 'active' : '') + '" data-action="provider" data-provider="' + p + '">'
       + '<div class="radio"></div><div><b>' + esc(PROVIDERS[p].label) + '</b><span>' + esc(p) + '</span></div></button>').join('');
-    showSheet('<h2>选择书源</h2><p class="sheet-sub">切换作品来源站点；R18 需登录原站账号并确认成年。</p>'
+    showSheet('<h2>选择书源</h2><p class="sheet-sub">切换作品来源站点' + (R18_ENABLED ? '；R18 需登录原站账号并确认成年' : '') + '。</p>'
       + '<div class="opt-list">' + items + '</div>'
-      + '<div class="opt-list" style="margin-top:10px"><button class="opt ' + (state.r18 ? 'active' : '') + '" data-action="toggle-r18">'
-      + '<div class="radio"></div><div><b>R18 内容</b><span>' + (state.r18 ? '已开启' : '点击开启') + '</span></div></button></div>'
+      + (R18_ENABLED ? '<div class="opt-list" style="margin-top:10px"><button class="opt ' + (state.r18 ? 'active' : '') + '" data-action="toggle-r18">'
+      + '<div class="radio"></div><div><b>R18 内容</b><span>' + (state.r18 ? '已开启' : '点击开启') + '</span></div></button></div>' : '')
       + '<div class="sheet-actions"><button class="btn btn-ghost btn-block" data-action="close-sheet">关闭</button></div>');
   }
   async function loadHome(page) {
@@ -896,7 +909,7 @@
       const feed = h.feed || 'update';
       const feedSort = feed === 'popular' ? 1 : 0;
       const feedType = feed === 'completed' ? 2 : 0;
-      const base = 'novel?page=' + target + '&pageSize=15&level=' + (state.r18 ? 2 : 1)
+      const base = 'novel?page=' + target + '&pageSize=15&level=' + ((R18_ENABLED && state.r18) ? 2 : 1)
         + '&provider=' + encodePath(h.provider) + '&query=&sort=' + feedSort + '&type=' + feedType + '&translate=0';
       const req = apiJson(base);
       const data = await Promise.race([
@@ -904,12 +917,13 @@
         new Promise((_, reject) => setTimeout(() => reject(new Error('首页加载超时，请点“重新加载”')), 20000))
       ]);
       if (seq !== homeSeq) return;
-      h.items = Array.isArray(data.items) ? data.items : [];
+      const rawItems = Array.isArray(data.items) ? data.items : [];
+      h.items = R18_ENABLED ? rawItems : rawItems.filter(it => !isR18Item(it));
       h.pageCount = Math.max(1, Number(data.pageNumber) || 1);
       h.page = target;
       h.error = '';
       if (target === 0) {
-        try { saveJSON('nr.home.' + (state.r18 ? 2 : 1) + '.' + h.provider + '.' + (h.feed || 'update'), { items: h.items, pageCount: h.pageCount, at: Date.now() }); } catch (e) {}
+        try { saveJSON('nr.home.' + ((R18_ENABLED && state.r18) ? 2 : 1) + '.' + h.provider + '.' + (h.feed || 'update'), { items: h.items, pageCount: h.pageCount, at: Date.now() }); } catch (e) {}
       }
     } catch (e) {
       if (seq !== homeSeq) return;
@@ -970,11 +984,13 @@
   /* ------------------------------------------------------------------ *
    *  Wenku (published volumes)
    * ------------------------------------------------------------------ */
-  const WENKU_LEVELS = [[0, '全部'], [1, '轻小说'], [2, '轻文学'], [3, '文学'], [4, '非小说'], [5, 'R18 男性向'], [6, 'R18 女性向']];
+  const WENKU_LEVELS = R18_ENABLED
+    ? [[0, '全部'], [1, '轻小说'], [2, '轻文学'], [3, '文学'], [4, '非小说'], [5, 'R18 男性向'], [6, 'R18 女性向']]
+    : [[1, '轻小说'], [2, '轻文学'], [3, '文学'], [4, '非小说']];
   function wenkuCategory(b) {
     const lv = String((b && b.level) || '').trim();
     if (lv === '轻文学' || lv === '文学' || lv === '非小说') return lv;
-    if (/R18/i.test(lv)) return lv;
+    if (R18_ENABLED && /R18/i.test(lv)) return lv;
     if (lv && WENKU_LEVELS.some(x => x[1] === lv)) return lv;
     return '轻小说';
   }
@@ -1002,8 +1018,10 @@
     w.error = '';
     if (state.route.name === 'wenku' && !state.route.seg[1]) render();
     try {
-      const data = await apiJson('wenku?page=' + w.page + '&pageSize=20&level=' + (w.level || 0) + '&query=' + encodePath(w.query || ''));
-      w.items = Array.isArray(data.items) ? data.items : [];
+      const lv = R18_ENABLED ? (w.level || 0) : ([1, 2, 3, 4].indexOf(Number(w.level)) >= 0 ? Number(w.level) : 1);
+      const data = await apiJson('wenku?page=' + w.page + '&pageSize=20&level=' + lv + '&query=' + encodePath(w.query || ''));
+      const rawW = Array.isArray(data.items) ? data.items : [];
+      w.items = R18_ENABLED ? rawW : rawW.filter(it => !isR18Item(it));
       w.pageCount = Math.max(1, Number(data.pageNumber) || 1);
       w.page = page;
       w.error = '';
@@ -1049,6 +1067,13 @@
     try {
       const data = await apiJson('wenku/' + encodePath(id));
       if (state.wenkuBookId !== id) return;
+      if (!R18_ENABLED && isR18Item(data)) {
+        state.wenkuBook = null;
+        state.wenkuLoading = false;
+        state.wenkuError = '该作品暂不可用';
+        if (state.route.name === 'wenku') render();
+        return;
+      }
       state.wenkuBook = data;
       state.wenkuLoading = false;
       if (state.route.name === 'wenku') render();
@@ -1248,7 +1273,7 @@
       + (filterCount ? '<span class="tool-badge">' + filterCount + '</span>' : '') + '</button>'
       + '<button class="tool-chip icon-only ' + (s.tags.length ? 'active' : '') + '" data-action="open-tag-sheet" aria-label="标签筛选" title="标签筛选">' + icon('tag')
       + (s.tags.length ? '<span class="tool-badge">' + s.tags.length + '</span>' : '') + '</button>'
-      + '<button class="tool-chip icon-only ' + (state.r18 ? 'active' : '') + '" data-action="toggle-r18" aria-label="R18 内容" title="R18 内容">' + icon('adult') + '</button>'
+      + (R18_ENABLED ? ('<button class="tool-chip icon-only ' + (state.r18 ? 'active' : '') + '" data-action="toggle-r18" aria-label="R18 内容" title="R18 内容">' + icon('adult') + '</button>') : '')
       + '</div>';
     const title = s.q || (s.tags.length ? s.tags.map(tagLabel).join(' + ') : '');
     let body = '';
@@ -1287,7 +1312,7 @@
     ).join('');
     showSheet('<h2>全部标签</h2><p class="sheet-sub">点标签筛选，可多选；多个标签为同时满足。再点一次取消。</p>'
       + groups
-      + '<div class="notice">' + icon('info') + '<span>R18 内容需要原站账号权限，请在网页版登录后查看；进入前会要求确认已满 18 岁。</span></div>'
+      + (R18_ENABLED ? '<div class="notice">' + icon('info') + '<span>R18 内容需要原站账号权限，请在网页版登录后查看；进入前会要求确认已满 18 岁。</span></div>' : '<div class="notice">' + icon('info') + '<span>部分内容需要原站账号权限，请在网页版登录后查看。</span></div>')
       + '<div class="sheet-actions"><button class="btn btn-ghost" data-action="open-web-gate">网页版</button>'
       + '<button class="btn btn-primary" data-action="close-sheet">完成</button></div>');
   }
@@ -1323,7 +1348,7 @@
     if (q) addRecent(q);
     if (state.route.name === 'search') render();
     const list = s.provider === 'all' ? PROVIDER_ORDER : [s.provider];
-    const path = p => 'novel?page=' + target + '&pageSize=15&level=' + (state.r18 ? 2 : 1) + '&provider=' + encodePath(p)
+    const path = p => 'novel?page=' + target + '&pageSize=15&level=' + ((R18_ENABLED && state.r18) ? 2 : 1) + '&provider=' + encodePath(p)
       + '&query=' + encodePath(effective) + '&sort=' + (s.sort || 0)
       + '&type=' + (s.type || 0) + '&translate=' + (s.translate || 0);
     const settled = await Promise.allSettled(list.map(p => apiJson(path(p))));
@@ -1342,6 +1367,7 @@
     } else {
       const seen = new Set();
       items = items.filter(it => {
+        if (!R18_ENABLED && isR18Item(it)) return false;
         const k = (it.providerId || '') + '/' + (it.novelId || '');
         if (seen.has(k)) return false;
         seen.add(k);
@@ -1584,6 +1610,14 @@
     render();
     try {
       const data = await apiJson('novel/' + encodePath(provider) + '/' + encodePath(novelId));
+      if (!R18_ENABLED && isR18Item(data)) {
+        if (state.bookRef && state.bookRef.key === key) {
+          state.bookLoading = false;
+          state.bookError = '该作品暂不可用';
+          if (state.route.name === 'book') render();
+        }
+        return;
+      }
       data._provider = provider;
       data._novel = novelId;
       data._key = key;
@@ -2727,7 +2761,7 @@
     }
     if (!state.auth || !state.auth.loggedIn) {
       state.auth = { loggedIn: false, user: '', canR18: false, ageDays: 0 };
-      if (state.r18) { state.r18 = false; saveJSON('nr.r18', false); }
+      if (R18_ENABLED && state.r18) { state.r18 = false; saveJSON('nr.r18', false); }
     }
     return state.auth;
   }
@@ -2736,7 +2770,7 @@
     saveJSON('nr.r18', state.r18);
   }
   function r18Chip() {
-    return '<button class="chip r18-chip ' + (state.r18 ? 'active' : '') + '" data-action="toggle-r18">R18</button>';
+    return R18_ENABLED ? ('<button class="chip r18-chip ' + (state.r18 ? 'active' : '') + '" data-action="toggle-r18">R18</button>') : '';
   }
   function reloadR18() {
     state.home.items = []; state.home.pageCount = 1;
@@ -2754,7 +2788,7 @@
   }
   function showAuthRegisterSheet() {
     showSheet('<h2>注册原站账号</h2>'
-      + '<p class="sheet-sub">注册成功后会自动登录。需要邮箱验证码和人机验证；R18 权限仍由原站服务端决定。</p>'
+      + '<p class="sheet-sub">' + (R18_ENABLED ? '注册成功后会自动登录。需要邮箱验证码和人机验证；R18 权限仍由原站服务端决定。' : '注册成功后会自动登录。需要邮箱验证码和人机验证；内容权限由原站服务端决定。') + '</p>'
       + '<div class="feedback-form"><label>用户名（2–16 个字符）<input id="auth-reg-user" autocomplete="username" maxlength="16"></label>'
       + '<label>邮箱<input id="auth-reg-email" type="email" autocomplete="email" maxlength="120"></label>'
       + '<label>密码（至少 8 个字符）<input id="auth-reg-pass" type="password" autocomplete="new-password" maxlength="100"></label>'
@@ -2801,13 +2835,13 @@
     const a = state.auth;
     if (a.loggedIn) {
       showSheet('<h2>原站账号</h2><p class="sheet-sub">已登录：' + esc(a.user || '') + ' · 注册约 ' + (a.ageDays || 0) + ' 天</p>'
-        + '<div class="notice">' + icon('info') + '<span>R18 是否可见由原站服务端权限决定；本应用只携带你的登录令牌，不绕过审核。</span></div>'
+        + (R18_ENABLED ? '<div class="notice">' + icon('info') + '<span>R18 是否可见由原站服务端权限决定；本应用只携带你的登录令牌，不绕过审核。</span></div>' : '')
         + '<div class="sheet-actions"><button class="btn btn-ghost" data-action="close-sheet">关闭</button>'
         + '<button class="btn btn-danger" data-action="logout-account">退出登录</button></div>');
       return;
     }
     showSheet('<h2>登录原站账号</h2>'
-      + '<p class="sheet-sub">登录后可在原生界面访问 R18 书目。账号需满足原站权限，通常要求注册满 30 天。</p>'
+      + '<p class="sheet-sub">' + (R18_ENABLED ? '登录后可在原生界面访问 R18 书目。账号需满足原站权限，通常要求注册满 30 天。' : '登录后可同步阅读进度、参与论坛讨论并使用账号相关功能。') + '</p>'
       + '<div class="field"><label>用户名或邮箱</label><input id="login-user" autocomplete="username" placeholder="用户名 / 邮箱"></div>'
       + '<div class="field" style="margin-top:8px"><label>密码</label><input id="login-pass" type="password" autocomplete="current-password" placeholder="密码"></div>'
       + '<div class="sheet-actions"><button class="btn btn-ghost" data-action="close-sheet">取消</button>'
@@ -2991,11 +3025,11 @@
     const p = state.proxy || {};
     const test = state.proxyResult;
     const logged = !!state.auth.loggedIn;
-    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.0', ''));
+    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.1', ''));
     const profile = '<section class="profile-card">'
       + '<div class="profile-head"><div class="profile-avatar">' + icon('user') + '</div>'
       + '<div class="profile-info"><b>' + (logged ? esc(state.auth.user || '已登录') : '原站账号') + '</b>'
-      + '<span>' + (logged ? '已登录 · 注册约 ' + (state.auth.ageDays || 0) + ' 天' : '登录后可开启 R18 原生阅读、同步进度与参与讨论') + '</span></div></div>'
+      + '<span>' + (logged ? '已登录 · 注册约 ' + (state.auth.ageDays || 0) + ' 天' : (R18_ENABLED ? '登录后可开启 R18 原生阅读、同步进度与参与讨论' : '登录后可同步阅读进度、参与讨论并使用账号相关功能')) + '</span></div></div>'
       + '<div class="profile-actions"><button class="btn btn-sm btn-primary" data-action="open-login">' + (logged ? '账号管理' : '登录账号') + '</button>'
       + '<button class="btn btn-sm btn-ghost" data-action="go-stats">阅读统计</button></div>'
       + '<div class="profile-stats"><div><b>' + shelf.length + '</b><span>收藏</span></div>'
@@ -3035,16 +3069,16 @@
       + '</div></div>'
 
       + '<div class="setting-group"><h3>备份与恢复</h3><div class="setting-card">'
-      + settingRow('download', '导出备份', '书架、阅读进度、搜索记录、阅读设置和 R18 开关', 'export-backup', 'chevron')
+      + settingRow('download', '导出备份', (R18_ENABLED ? '书架、阅读进度、搜索记录、阅读设置和 R18 开关' : '书架、阅读进度、搜索记录和阅读设置'), 'export-backup', 'chevron')
       + settingRow('folder', '恢复备份', '从 Novelia JSON 备份恢复；不包含已下载章节和登录令牌', 'import-backup', 'chevron')
       + '</div></div>'
 
       + '<div class="setting-group"><h3>网页版</h3><div class="setting-card">'
-      + settingRow('external', '网页版（含 R18）', '登录原站账号查看完整内容；进入前需确认已满 18 周岁', 'open-web-gate', 'chevron')
+      + settingRow('external', R18_ENABLED ? '网页版（含 R18）' : '网页版', R18_ENABLED ? '登录原站账号查看完整内容；进入前需确认已满 18 周岁' : '登录原站账号查看完整内容', 'open-web-gate', 'chevron')
       + '</div></div>'
 
       + '<div class="setting-group"><h3>网络线路</h3><div class="setting-card">'
-      + '<div class="setting-row"><div class="si">' + icon('cloud') + '</div><div class="st"><b>只读加速</b><span>直连失败时，通过第三方文本代理 r.jina.ai 读取目录和正文。</span><span style="color:var(--faint)">仅传输公开小说文本，不代理登录、图片或 R18 内容。</span></div></div>'
+      + '<div class="setting-row"><div class="si">' + icon('cloud') + '</div><div class="st"><b>只读加速</b><span>直连失败时，通过第三方文本代理 r.jina.ai 读取目录和正文。</span><span style="color:var(--faint)">' + (R18_ENABLED ? '仅传输公开小说文本，不代理登录、图片或 R18 内容。' : '仅传输公开小说文本，不代理登录或图片。') + '</span></div></div>'
       + '<div style="padding:0 15px 14px"><div class="segmented" data-seg="relay">'
       + [['auto', '自动'], ['on', '强制开启'], ['off', '关闭']].map(x => '<button data-action="set-relay" data-value="' + x[0] + '" class="' + (state.relay === x[0] ? 'active' : '') + '">' + x[1] + '</button>').join('')
       + '</div><div class="note">自动模式会先直连，失败后再切换到只读加速；速度较慢，适合临时阅读，不建议大批量下载。</div></div></div></div>'
@@ -3072,7 +3106,7 @@
 
       + '<div class="setting-group"><h3>关于</h3><div class="setting-card"><div class="about-card">'
       + '<div class="logo">N</div><b>Novelia 阅读</b>'
-      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.0', '1.0.1')) + '</p>'
+      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.1', '1.0.1')) + '</p>'
       + '<p>内容来自 <span style="color:var(--primary)">轻小说机翻机器人</span>。本应用只提供阅读与缓存工具，不存储、不传播作品内容，版权归原作者与站点所有。</p>'
       + '<div class="divider"></div>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="refresh-usage">'
@@ -3083,7 +3117,7 @@
       + '<div class="si">' + icon('wifi') + '</div><div class="st"><b>在线人数</b><span id="online-count">点击刷新</span></div>'
       + '<div class="sv">' + icon('refresh') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="check-app-update">'
-      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.0', '1.5.0')) + '</span></div>'
+      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.1', '1.5.0')) + '</span></div>'
       + '<div class="sv">' + icon('right') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="open-feedback">'
       + '<div class="si">' + icon('edit') + '</div><div class="st"><b>问题反馈</b><span>Bug、建议、内容问题，直接发送到服务器</span></div>'
@@ -3146,7 +3180,7 @@
           recent: recent,
           settings: settings,
           bookmarks: loadJSON('nr.bookmarks', {}) || {},
-          r18: !!state.r18
+          r18: R18_ENABLED && !!state.r18
         }
       })
     };
@@ -3198,7 +3232,7 @@
     saveJSON('nr.recent', recent);
     saveJSON('nr.bookmarks', d.bookmarks && typeof d.bookmarks === 'object' ? d.bookmarks : {});
     loadAuth();
-    state.r18 = !!d.r18 && state.auth.loggedIn;
+    state.r18 = R18_ENABLED && !!d.r18 && state.auth.loggedIn;
     saveJSON('nr.r18', state.r18);
     applyTheme();
     toast('恢复成功，正在刷新');
@@ -3281,10 +3315,10 @@
 
   function showAgeGate(url) {
     state.webUrl = url || 'https://books.fishhawk.top/';
-    showSheet('<h2>成人内容确认</h2>'
-      + '<p class="sheet-sub">网页版会打开轻小说机翻机器人原站，可直接登录账号。R18 内容是否可见由原站账号权限决定，本应用不会绕过站点审核。</p>'
-      + '<div class="notice">' + icon('alert') + '<span>R18 内容仅限年满 18 周岁的用户。请确认你已成年，并遵守所在地法律法规；未满 18 岁请勿继续。</span></div>'
-      + '<label class="check-row"><input type="checkbox" id="age-ok"><span>我已年满 18 周岁，自愿访问成人内容</span></label>'
+    showSheet('<h2>' + (R18_ENABLED ? '成人内容确认' : '打开网页版确认') + '</h2>'
+      + '<p class="sheet-sub">网页版会打开轻小说机翻机器人原站，可直接登录账号。' + (R18_ENABLED ? 'R18 内容是否可见由原站账号权限决定，本应用不会绕过站点审核。' : '内容权限由原站决定。') + '</p>'
+      + '<div class="notice">' + icon('alert') + '<span>' + (R18_ENABLED ? 'R18 内容仅限年满 18 周岁的用户。请确认你已成年，并遵守所在地法律法规；未满 18 岁请勿继续。' : '网页版内容由原站提供，请遵守所在地法律法规与原站条款。') + '</span></div>'
+      + '<label class="check-row"><input type="checkbox" id="age-ok"><span>' + (R18_ENABLED ? '我已年满 18 周岁，自愿访问成人内容' : '我已了解网页版由原站提供，并遵守相关条款') + '</span></label>'
       + '<div class="sheet-actions"><button class="btn btn-ghost" data-action="close-sheet">取消</button>'
       + '<button class="btn btn-primary" data-action="confirm-web">进入网页版</button></div>');
   }
@@ -3583,7 +3617,7 @@
         break;
       case 'confirm-web': {
         const cb = $('#age-ok');
-        if (!cb || !cb.checked) { toast('请先确认你已年满 18 周岁'); break; }
+        if (!cb || !cb.checked) { toast(R18_ENABLED ? '请先确认你已年满 18 周岁' : '请先确认已了解相关条款'); break; }
         closeSheet();
         if (native && native.openWeb) {
           try { native.openWeb(state.webUrl || 'https://books.fishhawk.top/'); } catch (e) { toast('无法打开网页版'); }
@@ -3955,6 +3989,7 @@
         break;
       }
       case 'toggle-r18':
+        if (!R18_ENABLED) { toast('该版本不提供 R18 内容'); break; }
         if (state.r18) {
           saveR18(false);
           toast('R18 已关闭');
@@ -3964,6 +3999,7 @@
         }
         break;
       case 'confirm-r18': {
+        if (!R18_ENABLED) { toast('该版本不提供 R18 内容'); break; }
         const cb = $('#r18-ok');
         if (!cb || !cb.checked) { toast('请先确认你已年满 18 周岁'); break; }
         loadAuth();
@@ -4282,7 +4318,7 @@
         if (native && native.openExternal) { try { native.openExternal('https://books.fishhawk.top/'); } catch (e) {} }
         break;
       case 'share-app':
-        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.0', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
+        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.1', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
         break;
       case 'exit-app':
         if (native && native.exit) { try { native.exit(); } catch (e) {} }

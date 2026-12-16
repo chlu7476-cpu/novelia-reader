@@ -1,10 +1,10 @@
 {
-  "versionCode": 110,
-  "versionName": "2.0.0",
-  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.0.apk",
-  "notes": "2.0 版本发布：Material 3 Expressive 经典蓝界面重构，全新首页与详情页、书评卡片、可折叠目录与分卷；新增 3D 书脊书架并支持左右拖拽吸附；文库书籍支持加入书架并按 文库 / Web 分类；下载改为并发批量拉取；适配 120Hz 与性能优化；内置 Material Symbols、Noto Sans SC 字体。",
-  "size": 10261708,
-  "sha256": "638efc2197f2706f1ad0cf1d4ce7a012cfc8346d011ac5f99985f35181e59944",
+  "versionCode": 111,
+  "versionName": "2.0.1",
+  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.1.apk",
+  "notes": "2.0.1：公开版移除 R18 内容入口与相关设置，自动过滤 Web 书源中带 R18 标签的作品，文库仅保留轻小说 / 轻文学 / 文学 / 非小说分类；修复封面书名排版。",
+  "size": 10265871,
+  "sha256": "ddce3d91e8d6910e8046ca061ebd207d51cb81b8540ac2b5ad050d7878e8d994",
   "minVersionCode": 0,
   "force": false,
   "notice": {

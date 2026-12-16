@@ -1160,3 +1160,11 @@ body::before {
 .filter-group { margin-bottom: 16px; }
 .filter-group > b { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
 .filter-options { display: flex; flex-wrap: wrap; gap: 8px; }
+
+
+/* cover title alignment fixes */
+.cover.lg .cover-title,
+.shelf-tile-cover .cover-title,
+.book-row .cover .cover-title,
+.sc-cover .cover-title,
+.iso-cover .cover-title { top: 50%; transform: translateY(-48%); max-height: 72%; }
