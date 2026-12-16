@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Novelia 阅读 · 下载</title>
 <meta name="description" content="Novelia 阅读：多书源、文库 EPUB、离线缓存、双语阅读的 Android 轻小说阅读器。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Novelia 2.0 · 把日文轻小说装进口袋">
+<meta property="og:description" content="多书源、3D 书脊书架、文库 EPUB、书评、并发批量下载。Android 轻小说机翻阅读器。">
+<meta property="og:url" content="https://chlu7476-cpu.github.io/novelia-reader/">
+<meta property="og:image" content="https://chlu7476-cpu.github.io/novelia-reader/cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 :root{--bg:#F5F5F5;--ink:#0B2960;--green:#4284F5;--muted:#44484F;--line:#E1E5EB;--card:#FFFFFF}
 *{box-sizing:border-box}html,body{margin:0}
@@ -30,6 +36,25 @@ h2{font-size:15px;letter-spacing:.04em;margin:30px 0 12px;color:var(--green)}
 ol{margin:0;padding-left:20px;color:var(--muted);font-size:13px}ol li{margin:7px 0}
 .note{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:16px;margin-top:30px}
 a{color:var(--green)}
+.share-card{display:flex;gap:18px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;box-shadow:0 12px 28px rgba(66,132,245,.10)}
+.share-card img{width:148px;height:148px;border-radius:14px;border:1px solid var(--line);background:#fff;flex:none}
+.share-info{flex:1;min-width:0}
+.share-info b{display:block;font-size:17px;margin-bottom:4px}
+.share-info p{margin:0 0 12px;font-size:12.5px;color:var(--muted)}
+.share-actions{display:flex;flex-wrap:wrap;gap:8px}
+.share-btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:13px;font-weight:600;text-decoration:none;cursor:pointer}
+.share-btn.primary{background:var(--green);border-color:var(--green);color:#fff}
+.share-btn:active{transform:scale(.96)}
+.modal-scrim{position:fixed;inset:0;background:rgba(9,20,40,.45);z-index:50;display:none;align-items:flex-end;justify-content:center}
+.modal-scrim.show{display:flex}
+.share-modal{width:min(520px,100%);background:#fff;border-radius:26px 26px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom,0px));text-align:center;box-shadow:0 -16px 40px rgba(9,20,40,.25)}
+.share-modal h3{margin:2px 0 6px;font-size:19px}
+.share-modal p{margin:0 0 12px;font-size:12.5px;color:var(--muted)}
+.share-modal img{width:170px;height:170px;margin:0 auto 12px;display:block}
+.share-modal .share-actions{justify-content:center}
+.modal-close{position:absolute;right:14px;top:12px;width:34px;height:34px;border-radius:50%;border:0;background:var(--card);color:var(--muted);font-size:20px;cursor:pointer}
+#toast{position:fixed;left:50%;bottom:36px;transform:translate(-50%,12px);background:#0B2960;color:#fff;padding:10px 16px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:80}
+#toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:420px){.grid{grid-template-columns:1fr}.btn{width:100%}}
 </style>
 </head>
@@ -58,6 +83,21 @@ a{color:var(--green)}
     <div class="card"><b>离线与隐私</b><span>并发批量下载、断点续传、本地备份、隐私锁</span></div>
   </div>
 
+  <h2>分享给朋友</h2>
+  <section class="share-card" id="share">
+    <img src="./qr.png" alt="Novelia 下载页二维码" width="148" height="148" loading="lazy">
+    <div class="share-info">
+      <b>扫码或分享下载链接</b>
+      <p>把 Novelia 2.0 分享给同样喜欢轻小说的朋友，一起用更顺手的阅读器。</p>
+      <div class="share-actions">
+        <button class="share-btn primary" id="share-native" type="button">分享给朋友</button>
+        <button class="share-btn" id="copy-link" type="button">复制下载链接</button>
+        <a class="share-btn" id="share-qq" href="https://connect.qq.com/widget/shareqq/index.html?url=https%3A%2F%2Fchlu7476-cpu.github.io%2Fnovelia-reader%2F&title=Novelia%202.0%20%E8%BD%BB%E5%B0%8F%E8%AF%B4%E9%98%85%E8%AF%BB%E5%99%A8&summary=%E5%A4%9A%E4%B9%A6%E6%BA%90%E3%80%813D%E4%B9%A6%E8%84%8A%E4%B9%A6%E6%9E%B6%E3%80%81%E6%96%87%E5%BA%93%20EPUB%E3%80%81%E5%B9%B6%E5%8F%91%E4%B8%8B%E8%BD%BD" target="_blank" rel="noopener">分享到 QQ</a>
+        <a class="share-btn" id="share-weibo" href="https://service.weibo.com/share/share.php?url=https%3A%2F%2Fchlu7476-cpu.github.io%2Fnovelia-reader%2F&title=Novelia%202.0%20%E6%8A%8A%E6%97%A5%E6%96%87%E8%BD%BB%E5%B0%8F%E8%AF%B4%E8%A3%85%E8%BF%9B%E5%8F%A3%E8%A2%8B" target="_blank" rel="noopener">分享到微博</a>
+      </div>
+    </div>
+  </section>
+
   <h2>安装步骤</h2>
   <ol>
     <li>点上面的按钮下载 APK。</li>
@@ -69,10 +109,47 @@ a{color:var(--green)}
   <h2>说明</h2>
   <p class="lead" style="font-size:13px">非官方第三方客户端，只提供阅读与缓存工具，不存储、不传播作品内容；版权归原作者与发布站点所有。应用不提供 VPN 或网络接入服务，请遵守当地法律法规与站点条款。</p>
 
+  <div class="modal-scrim" id="share-modal" role="dialog" aria-modal="true" aria-labelledby="share-title">
+    <div class="share-modal" style="position:relative">
+      <button class="modal-close" id="modal-close" type="button" aria-label="关闭">×</button>
+      <h3 id="share-title">下载已开始，把 Novelia 分享给朋友</h3>
+      <p>扫码或分享下载链接，让更多人发现这个轻小说阅读器。</p>
+      <img src="./qr.png" alt="Novelia 下载页二维码" width="170" height="170">
+      <div class="share-actions">
+        <button class="share-btn primary" id="modal-share" type="button">分享给朋友</button>
+        <button class="share-btn" id="modal-copy" type="button">复制下载链接</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast"></div>
+
   <div class="note">
     下载慢？备用地址：<a href="https://gofile.io/d/SD9jkDgP" rel="noopener">Gofile</a><br>
     源码与问题反馈：<a href="https://github.com/chlu7476-cpu/novelia-reader" rel="noopener">github.com/chlu7476-cpu/novelia-reader</a>
   </div>
 </main>
+<script>
+(function(){
+  var URL='https://chlu7476-cpu.github.io/novelia-reader/';
+  var TITLE='Novelia 2.0 · 轻小说机翻阅读器';
+  var TEXT='把日文轻小说装进口袋：多书源、3D 书脊书架、文库 EPUB、书评、并发下载。';
+  var toastEl=document.getElementById('toast');
+  var toastTimer=null;
+  function toast(msg){ if(!toastEl) return; toastEl.textContent=msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(function(){ toastEl.classList.remove('show'); },2200); }
+  function copyUrl(){ try{ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(URL).then(function(){toast('下载链接已复制');}, fallbackCopy); } else fallbackCopy(); }catch(e){fallbackCopy();} }
+  function fallbackCopy(){ try{ var ta=document.createElement('textarea'); ta.value=URL; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('下载链接已复制'); }catch(e){ toast('请复制浏览器地址栏链接'); } }
+  function nativeShare(){ if(navigator.share){ navigator.share({title:TITLE,text:TEXT,url:URL}).catch(function(){}); } else { copyUrl(); toast('已复制链接，去粘贴给朋友吧'); } }
+  ['copy-link','modal-copy'].forEach(function(id){ var b=document.getElementById(id); if(b) b.addEventListener('click', copyUrl); });
+  ['share-native','modal-share'].forEach(function(id){ var b=document.getElementById(id); if(b) b.addEventListener('click', nativeShare); });
+  var modal=document.getElementById('share-modal');
+  function showModal(){ if(modal) modal.classList.add('show'); }
+  function hideModal(){ if(modal) modal.classList.remove('show'); }
+  var closeBtn=document.getElementById('modal-close'); if(closeBtn) closeBtn.addEventListener('click', hideModal);
+  if(modal) modal.addEventListener('click', function(e){ if(e.target===modal) hideModal(); });
+  var dl=document.querySelector('a.btn-main[download]');
+  if(dl) dl.addEventListener('click', function(){ setTimeout(showModal, 500); });
+  window.__noveliaShare={url:URL,copy:copyUrl,share:nativeShare};
+})();
+</script>
 </body>
 </html>
