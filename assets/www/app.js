@@ -309,12 +309,24 @@
   function cleanError(body) {
     let s = String(body == null ? '' : body).trim();
     if (!s) return '请求失败';
+    const pickMsg = j => {
+      if (!j || typeof j !== 'object') return '';
+      const d = j.data && typeof j.data === 'object' ? j.data : null;
+      return String(j.readableMessage || j.message || j.error || (d && (d.readableMessage || d.message || d.error)) || '').trim();
+    };
     try {
       const j = JSON.parse(s);
-      s = j.message || j.error || s;
-    } catch (e) {}
+      const m = pickMsg(j);
+      if (m) s = m;
+      else if (j && j.name) s = String(j.name);
+    } catch (e) {
+      if (/^\s*\{/.test(s)) {
+        const m = s.match(/"(?:readableMessage|message|error)"\s*:\s*"((?:\\.|[^"\\])*)"/);
+        if (m) { try { s = JSON.parse('"' + m[1] + '"'); } catch (ee) { s = m[1]; } }
+      }
+    }
     s = s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-    return s.length > 220 ? s.slice(0, 220) + '…' : s;
+    return s.length > 160 ? s.slice(0, 160) + '…' : s;
   }
 
   async function api(path) {
@@ -360,6 +372,7 @@
     book: null,
     bookRef: null,
     bookLoading: false,
+    bookOffline: false,
     bookError: '',
     tocLimit: 120,
     tocQuery: '',
@@ -1696,16 +1709,40 @@
   /* ------------------------------------------------------------------ *
    *  Book detail
    * ------------------------------------------------------------------ */
+  function localMetaBook(provider, novelId, key) {
+    const raw = sync(() => native && native.meta ? native.meta(key) : '', '');
+    let meta = null;
+    try { meta = JSON.parse(raw || 'null'); } catch (e) {}
+    if (!meta || typeof meta !== 'object') throw new Error(provider === 'local' ? '本地书籍数据缺失，请重新导入' : '本地缓存缺失');
+    meta._provider = provider;
+    meta._novel = novelId;
+    meta._key = key;
+    if (!Array.isArray(meta.authors) || !meta.authors.length) {
+      const a = String(meta.author || '').trim();
+      meta.authors = a ? a.split(/\s*\/\s*/).map(name => ({ name: name || '佚名' })).filter(x => x.name) : [];
+    }
+    if (!Array.isArray(meta.toc)) meta.toc = [];
+    if (!Array.isArray(meta.keywords)) meta.keywords = [];
+    if (!Array.isArray(meta.attentions)) meta.attentions = [];
+    if (provider === 'local') {
+      if (!meta.titleZh) meta.titleZh = meta.titleJp || meta.title || '本地书籍';
+      if (!meta.type) meta.type = '本地导入';
+      if (!meta.introductionZh) meta.introductionZh = '本地导入书籍，内容保存于本机，可离线阅读。';
+    }
+    return meta;
+  }
   async function loadBook(provider, novelId) {
     if (!provider || !novelId) { navigate('#/home'); return; }
-    const key = nativeKey(provider, novelId);
+    const isLocal = provider === 'local';
+    const key = isLocal ? novelId : nativeKey(provider, novelId);
     if (state.book && state.bookRef && state.bookRef.key === key) {
-      if (state.route.name === 'book') { render(); loadCommentPreview(); }
+      if (state.route.name === 'book') { render(); if (!state.bookOffline && !isLocal) loadCommentPreview(); }
       return;
     }
     state.book = null;
     state.bookRef = { provider: provider, novelId: novelId, key: key };
     state.bookLoading = true;
+    state.bookOffline = false;
     state.bookError = '';
     state.tocLimit = 120;
     state.tocQuery = '';
@@ -1714,6 +1751,24 @@
     state.dlChoiceSet = false;
     state.dlChoice = 0;
     render();
+    if (isLocal) {
+      try {
+        const data = localMetaBook(provider, novelId, key);
+        if (state.bookRef && state.bookRef.key === key) {
+          state.book = data;
+          state.bookLoading = false;
+          state.bookOffline = true;
+          if (state.route.name === 'book') render();
+        }
+      } catch (e) {
+        if (state.bookRef && state.bookRef.key === key) {
+          state.bookLoading = false;
+          state.bookError = e.message || '本地书籍数据缺失，请重新导入';
+          if (state.route.name === 'book') render();
+        }
+      }
+      return;
+    }
     try {
       const data = await apiJson('novel/' + encodePath(provider) + '/' + encodePath(novelId));
       if (!R18_ENABLED && isR18Item(data)) {
@@ -1730,23 +1785,35 @@
       if (state.bookRef && state.bookRef.key === key) {
         state.book = data;
         state.bookLoading = false;
+        state.bookOffline = false;
         try { sessionStorage.setItem('novel:' + key, JSON.stringify(data)); } catch (e) {}
         if (state.route.name === 'book') { render(); loadCommentPreview(); }
       }
     } catch (e) {
+      let fallback = null;
+      try { fallback = localMetaBook(provider, novelId, key); } catch (ee) {}
       if (state.bookRef && state.bookRef.key === key) {
-        state.bookLoading = false;
-        state.bookError = e.message || '加载失败';
-        if (state.route.name === 'book') render();
+        if (fallback) {
+          state.book = fallback;
+          state.bookLoading = false;
+          state.bookOffline = true;
+          if (state.route.name === 'book') render();
+        } else {
+          state.bookLoading = false;
+          state.bookError = e.message || '加载失败';
+          if (state.route.name === 'book') render();
+        }
       }
     }
   }
   function bookView() {
     const ref = state.bookRef;
     if (!ref) return { html: shell('<div class="empty">正在返回…</div>', null), tab: null };
+    const isLocal = ref.provider === 'local';
+    const offline = isLocal || state.bookOffline;
     const backBtn = topbar({
       back: true, title: '作品详情', sub: PROVIDERS[ref.provider] ? PROVIDERS[ref.provider].label : ref.provider,
-      actions: '<button class="icon-btn" data-action="share-book" aria-label="分享">' + icon('share') + '</button>'
+      actions: isLocal ? '' : '<button class="icon-btn" data-action="share-book" aria-label="分享">' + icon('share') + '</button>'
     });
     if (state.bookLoading) {
       return { html: shell(backBtn + '<div style="display:flex;gap:16px;padding:18px 2px"><div class="skeleton" style="width:108px;height:150px;border-radius:15px;flex:none"></div><div class="sk-lines" style="padding-top:18px"><div class="skeleton" style="height:18px;width:85%"></div><div class="skeleton" style="height:11px;width:55%"></div><div class="skeleton" style="height:11px;width:70%"></div></div></div>' + skeletonRows(4), null), tab: null };
@@ -1783,9 +1850,11 @@
       + '<h1>' + esc(coverTitle) + '</h1>'
       + (b.titleJp && b.titleZh ? '<p class="jp-title">' + esc(b.titleJp) + '</p>' : '')
       + '<div class="author"><span>作者：</span><b>' + esc(author) + '</b></div>'
-      + '<div class="bh-meta">全文 ' + fmtNum(b.totalCharacters) + ' 字' + updateText + '</div>'
+      + '<div class="bh-meta">' + (isLocal ? ('本地导入 · ' + fmtNum(toc.length) + ' 章') : ('全文 ' + fmtNum(b.totalCharacters) + ' 字' + updateText)) + (state.bookOffline && !isLocal ? ' · 离线数据' : '') + '</div>'
       + '<div class="badges bh-keyword-tags">' + heroTags.slice(2).join('') + '</div></div></section>';
-    const stats = '<div class="stats-grid">'
+    const stats = isLocal
+      ? '<div class="stats-grid"><div><b>' + fmtNum(toc.length) + '</b><span>章节</span></div><div><b>本地</b><span>来源</span></div><div><b>离线</b><span>可读</span></div><div><b>已导入</b><span>状态</span></div></div>'
+      : '<div class="stats-grid">'
       + '<div><b>' + fmtNum(toc.length) + '</b><span>章节</span></div>'
       + '<div><b>' + fmtNum(b.totalCharacters) + '</b><span>字数</span></div>'
       + '<div><b>' + fmtNum(b.points) + '</b><span>热度</span></div>'
@@ -1796,18 +1865,20 @@
       + '</div>'
       + '<div class="action-row detail-secondary">'
       + '<button class="btn btn-ghost icon-round" data-action="toggle-shelf" aria-label="' + (inShelf ? '已在书架' : '加入书架') + '" title="' + (inShelf ? '已在书架' : '加入书架') + '">' + icon(inShelf ? 'bookmarkFill' : 'bookmark') + '</button>'
-      + '<button class="btn btn-ghost icon-round" data-action="' + (dlDone ? 'read-dl' : 'download-sheet') + '" data-key="' + esc(key) + '" aria-label="' + dlLabel + '" title="' + dlLabel + '">' + icon(dlDone ? 'play' : 'download') + '</button>'
+      + (isLocal ? '' : '<button class="btn btn-ghost icon-round" data-action="' + (dlDone ? 'read-dl' : 'download-sheet') + '" data-key="' + esc(key) + '" aria-label="' + dlLabel + '" title="' + dlLabel + '">' + icon(dlDone ? 'play' : 'download') + '</button>')
       + '</div>';
-    const intro = b.introductionZh || b.introductionJp || '暂无简介。';
+    const intro = b.introductionZh || b.introductionJp || (isLocal ? '本地导入书籍，内容保存于本机，可离线阅读。' : '暂无简介。');
     const introCard = '<div class="card"><div class="card-title"><b>简介</b><span>' + esc(b.type || '') + '</span></div>'
       + '<div class="intro" id="intro-text">' + esc(intro) + '</div>'
       + '<button class="intro-toggle" data-action="intro-toggle" aria-label="展开全部简介" title="展开全部">' + icon('down') + '</button></div>';
-    const commentCard = '<div class="card" id="comment-card"><div class="card-title"><b>书评</b><span id="comment-count">'
-      + (state.commentPreview.key === key && state.commentPreview.total ? fmtNum(state.commentPreview.total) + ' 条' : '')
-      + '</span></div><div id="comment-preview">' + commentPreviewHtml() + '</div>'
-      + '<button class="btn btn-ghost btn-block" id="comment-more" data-action="open-comments" style="margin-top:10px">'
-      + (state.commentPreview.key === key && state.commentPreview.total ? '查看全部 ' + fmtNum(state.commentPreview.total) + ' 条书评' : '查看全部书评')
-      + '</button></div>';
+    const commentCard = isLocal ? '' : (state.bookOffline
+      ? '<div class="card" id="comment-card"><div class="card-title"><b>书评</b><span>离线</span></div><div class="comment-empty">当前显示本地缓存，联网后重试可查看书评。</div></div>'
+      : '<div class="card" id="comment-card"><div class="card-title"><b>书评</b><span id="comment-count">'
+        + (state.commentPreview.key === key && state.commentPreview.total ? fmtNum(state.commentPreview.total) + ' 条' : '')
+        + '</span></div><div id="comment-preview">' + commentPreviewHtml() + '</div>'
+        + '<button class="btn btn-ghost btn-block" id="comment-more" data-action="open-comments" style="margin-top:10px">'
+        + (state.commentPreview.key === key && state.commentPreview.total ? '查看全部 ' + fmtNum(state.commentPreview.total) + ' 条书评' : '查看全部书评')
+        + '</button></div>');
     const curToc = prog ? toc.find(x => x && x.chapterId === prog.chapterId) : null;
     const firstToc = toc.find(x => x && x.chapterId);
     const collapsedHint = state.tocCollapsed
@@ -1935,7 +2006,7 @@
       + '<button class="btn btn-primary" data-action="download-start">' + icon('download') + '开始下载</button></div>');
   }
   function openReader(provider, novelId, chapterId, index, title, key) {
-    key = key || nativeKey(provider, novelId);
+    key = key || (provider === 'local' ? novelId : nativeKey(provider, novelId));
     if (state.book && state.book._key === key) {
       try { sessionStorage.setItem('novel:' + key, JSON.stringify(state.book)); } catch (e) {}
     }
@@ -2794,13 +2865,16 @@
         + '<div class="dl-top">' + coverHtml(title, { cat: (PROVIDERS[item.providerId] || {}).short || '' })
         + '<div class="dl-info"><h3>' + esc(title) + '</h3><p><span>' + esc(item.author || '') + '</span><span>' + limitText + '</span><span>' + fmtBytes(item.bytes || 0) + '</span></p></div>'
         + '<span class="status-pill ' + st.cls + '">' + st.label + '</span></div>'
-        + '<div class="dl-progress"><div class="dl-bar"><i style="width:' + pct + '%"></i></div>'
-        + '<div class="dl-nums"><span>' + done + ' / ' + target + ' 章</span><span>' + pct + '%</span></div></div>'
+        + (item.providerId === 'local'
+          ? '<div class="dl-nums" style="margin-top:7px"><span>本地导入 · ' + fmtNum(item.total || 0) + ' 章 · 离线可读</span><span></span></div>'
+          : '<div class="dl-progress"><div class="dl-bar"><i style="width:' + pct + '%"></i></div>'
+            + '<div class="dl-nums"><span>' + done + ' / ' + target + ' 章</span><span>' + pct + '%</span></div></div>')
         + (item.error ? '<div style="font-size:10px;color:var(--danger);margin-top:6px">' + esc(item.error) + '</div>' : '')
         + (state.dlManage ? '' : '<div class="dl-actions">' + downloadActions(item, st) + '</div>') + '</div>';
     }).join('') + '<div style="text-align:center;font-size:10px;color:var(--faint);padding:14px 0">下载任务在后台继续，退出应用后进度会保留。</div>';
   }
   function statusOf(item) {
+    if (item.providerId === 'local') return { cls: 'done', label: '本地导入' };
     if (item.status === 'downloading') return { cls: 'run', label: '下载中' };
     if (item.status === 'done') return { cls: 'done', label: '已完成' };
     if (item.status === 'error') return { cls: 'error', label: '失败' };
@@ -2810,6 +2884,12 @@
   function downloadActions(item, st) {
     const title = item.titleZh || item.titleJp || '作品';
     let html = '';
+    if (item.providerId === 'local') {
+      html += '<button class="btn btn-primary icon-round" data-action="read-dl" data-key="' + esc(item.key) + '" aria-label="阅读《' + esc(title) + '》" title="阅读">' + icon('play') + '</button>';
+      html += '<button class="btn btn-ghost icon-round" data-action="open-dl-book" data-key="' + esc(item.key) + '" aria-label="《' + esc(title) + '》详情" title="详情">' + icon('info') + '</button>';
+      html += '<button class="btn btn-ghost icon-round" data-action="delete-dl" data-key="' + esc(item.key) + '" aria-label="删除本地书籍《' + esc(title) + '》" title="删除">' + icon('trash') + '</button>';
+      return html;
+    }
     if (item.status === 'downloading') {
       html += '<button class="btn btn-ghost icon-round" data-action="pause-dl" data-key="' + esc(item.key) + '" aria-label="暂停下载《' + esc(title) + '》" title="暂停">' + icon('pause') + '</button>';
     } else if (item.status === 'done') {
@@ -3131,7 +3211,7 @@
     const p = state.proxy || {};
     const test = state.proxyResult;
     const logged = !!state.auth.loggedIn;
-    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.2', ''));
+    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.3', ''));
     const profile = '<section class="profile-card">'
       + '<div class="profile-head"><div class="profile-avatar">' + icon('user') + '</div>'
       + '<div class="profile-info"><b>' + (logged ? esc(state.auth.user || '已登录') : '原站账号') + '</b>'
@@ -3212,7 +3292,7 @@
 
       + '<div class="setting-group"><h3>关于</h3><div class="setting-card"><div class="about-card">'
       + '<div class="logo">N</div><b>Novelia 阅读</b>'
-      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.2', '1.0.1')) + '</p>'
+      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.3', '1.0.1')) + '</p>'
       + '<p>内容来自 <span style="color:var(--primary)">轻小说机翻机器人</span>。本应用只提供阅读与缓存工具，不存储、不传播作品内容，版权归原作者与站点所有。</p>'
       + '<div class="divider"></div>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="refresh-usage">'
@@ -3223,7 +3303,7 @@
       + '<div class="si">' + icon('wifi') + '</div><div class="st"><b>在线人数</b><span id="online-count">点击刷新</span></div>'
       + '<div class="sv">' + icon('refresh') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="check-app-update">'
-      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.2', '1.5.0')) + '</span></div>'
+      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.3', '1.5.0')) + '</span></div>'
       + '<div class="sv">' + icon('right') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="open-feedback">'
       + '<div class="si">' + icon('edit') + '</div><div class="st"><b>问题反馈</b><span>Bug、建议、内容问题，直接发送到服务器</span></div>'
@@ -3751,7 +3831,7 @@
         const idx = parseInt(el.getAttribute('data-index') || '-1', 10);
         if (idx < 0 || !state.book || !state.book.toc[idx]) { toast('暂无已译章节'); break; }
         const ch = state.book.toc[idx];
-        openReader(state.book._provider, state.book._novel, ch.chapterId, idx, ch.titleZh || ch.titleJp);
+        openReader(state.book._provider, state.book._novel, ch.chapterId, idx, ch.titleZh || ch.titleJp, state.book._key);
         break;
       }
       case 'chapter': {
@@ -3759,7 +3839,7 @@
         if (idx < 0 || !state.book || !state.book.toc[idx]) break;
         const ch = state.book.toc[idx];
         if (!ch.chapterId) { toast('这一章还没有译文'); break; }
-        openReader(state.book._provider, state.book._novel, ch.chapterId, idx, ch.titleZh || ch.titleJp);
+        openReader(state.book._provider, state.book._novel, ch.chapterId, idx, ch.titleZh || ch.titleJp, state.book._key);
         break;
       }
       case 'toc-more':
@@ -4073,10 +4153,19 @@
       case 'delete-dl': {
         const item = dlByKey(key);
         if (!item) break;
-        const ok = await confirmDialog('删除下载', '将删除《' + (item.titleZh || item.titleJp) + '》的全部本地章节，阅读进度保留。', '删除', true);
+        const isLocalItem = item.providerId === 'local';
+        const ok = await confirmDialog(isLocalItem ? '删除本地书籍' : '删除下载',
+          isLocalItem ? ('将删除本地导入的《' + (item.titleZh || item.titleJp) + '》，书架中的对应条目也会移除，阅读进度保留。')
+            : ('将删除《' + (item.titleZh || item.titleJp) + '》的全部本地章节，阅读进度保留。'), '删除', true);
         if (ok) {
           if (native && native.remove) { try { native.remove(key); } catch (e) {} }
-          refreshDownloads(); updateDownloadsDom(); toast('已删除');
+          if (isLocalItem) {
+            shelf = shelf.filter(x => !(x.provider === 'local' && (x.key === key || x.novel === key)));
+            saveShelf();
+          }
+          refreshDownloads();
+          if (state.route.name === 'downloads') updateDownloadsDom(); else render();
+          toast(isLocalItem ? '已删除本地书籍' : '已删除');
         }
         break;
       }
@@ -4090,6 +4179,9 @@
         const ok = await confirmDialog('清空所有下载', '这会删除应用内缓存的全部章节，释放空间。书架和进度不变。', '清空', true);
         if (ok) {
           if (native && native.clearAll) { try { native.clearAll(); } catch (e) {} }
+          const before = shelf.length;
+          shelf = shelf.filter(x => x.provider !== 'local');
+          if (shelf.length !== before) saveShelf();
           refreshDownloads(); render(); toast('已清空下载');
         }
         break;
@@ -4424,7 +4516,7 @@
         if (native && native.openExternal) { try { native.openExternal('https://books.fishhawk.top/'); } catch (e) {} }
         break;
       case 'share-app':
-        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.2', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
+        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.3', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
         break;
       case 'exit-app':
         if (native && native.exit) { try { native.exit(); } catch (e) {} }

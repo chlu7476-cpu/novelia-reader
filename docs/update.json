@@ -1,10 +1,10 @@
 {
-  "versionCode": 112,
-  "versionName": "2.0.2",
-  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.2.apk",
-  "notes": "2.0.2：修复搜索作者无结果的问题——主搜索现同步检索文库，支持文库书名/作者搜索，并在搜索结果中显示文库作者；同时保留公开版无 R18 过滤。",
+  "versionCode": 113,
+  "versionName": "2.0.3",
+  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.3.apk",
+  "notes": "2.0.3：修复从下载页打开本地导入书籍详情时报错加载失败；本地书直接读取本机元数据，已下载书在接口异常或离线时回退到本地详情；下载页本地书改为显示本地导入状态并支持阅读/详情/删除；错误提示不再显示冗长原始报文。",
   "size": 11715926,
-  "sha256": "d23b2775c9bb7cf90e7857bcd40b722c2b040bd8150f58a6b2662dc4a716ca7b",
+  "sha256": "d053a6d7324f92e1ff5ac34efcf6d4392cd6a306c090881000120f8fa946de29",
   "minVersionCode": 0,
   "force": false,
   "notice": {
