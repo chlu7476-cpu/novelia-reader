@@ -133,6 +133,18 @@ a{color:var(--green)}
   var URL='https://chlu7476-cpu.github.io/novelia-reader/';
   var TITLE='Novelia 2.0 · 轻小说机翻阅读器';
   var TEXT='把日文轻小说装进口袋：多书源、3D 书脊书架、文库 EPUB、书评、并发下载。';
+  var TRACK='https://noveliarelay.dpdns.org/v1/track';
+  function track(type){
+    try{
+      var body=JSON.stringify({type:type,page:'download-page'});
+      if(navigator.sendBeacon){
+        var ok=navigator.sendBeacon(TRACK,new Blob([body],{type:'text/plain;charset=UTF-8'}));
+        if(ok) return;
+      }
+      fetch(TRACK,{method:'POST',headers:{'content-type':'text/plain'},body:body,keepalive:true}).catch(function(){});
+    }catch(e){}
+  }
+  track('pageview');
   var toastEl=document.getElementById('toast');
   var toastTimer=null;
   function toast(msg){ if(!toastEl) return; toastEl.textContent=msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(function(){ toastEl.classList.remove('show'); },2200); }
@@ -147,7 +159,7 @@ a{color:var(--green)}
   var closeBtn=document.getElementById('modal-close'); if(closeBtn) closeBtn.addEventListener('click', hideModal);
   if(modal) modal.addEventListener('click', function(e){ if(e.target===modal) hideModal(); });
   var dl=document.querySelector('a.btn-main[download]');
-  if(dl) dl.addEventListener('click', function(){ setTimeout(showModal, 500); });
+  if(dl) dl.addEventListener('click', function(){ track('download'); setTimeout(showModal, 500); });
   window.__noveliaShare={url:URL,copy:copyUrl,share:nativeShare};
 })();
 </script>
