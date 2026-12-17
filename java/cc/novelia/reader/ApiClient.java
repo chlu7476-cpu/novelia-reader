@@ -28,6 +28,56 @@ final class ApiClient {
     static final String SITE_BASE = "https://" + HOST + "/";
     static final String FALLBACK_HOST = "n.novelia.cc";
     static final String FALLBACK_API_BASE = "https://" + FALLBACK_HOST + "/api/";
+    static final String RELAY_HOST = "noveliarelay.dpdns.org";
+    static final String LEGACY_RELAY_HOST = "novelia-api.gainful-mantis.workers.dev";
+    static final String RELAY_PREFIX = "https://" + RELAY_HOST + "/v1/relay?u=";
+
+    static boolean relayTargetAllowed(URL u) {
+        try {
+            if (u == null || !"https".equalsIgnoreCase(u.getProtocol()) || u.getUserInfo() != null) return false;
+            String host = u.getHost();
+            String path = u.getPath();
+            if (path == null) return false;
+            if ("books.fishhawk.top".equals(host) || "n.novelia.cc".equals(host)) return path.startsWith("/api/");
+            if ("forum.novelia.cc".equals(host)) return path.startsWith("/api/v1/");
+            if ("auth.novelia.cc".equals(host)) return path.startsWith("/api/v1/auth/");
+            return false;
+        } catch (Exception e) { return false; }
+    }
+
+    static String workerRelayUrl(String urlText) {
+        try {
+            URL u = new URL(urlText);
+            if (!relayTargetAllowed(u)) return null;
+            return RELAY_PREFIX + URLEncoder.encode(urlText, "UTF-8");
+        } catch (Exception e) { return null; }
+    }
+
+    static boolean isWorkerRelayUrl(String urlText) {
+        try {
+            URL u = new URL(urlText);
+            return RELAY_HOST.equals(u.getHost()) && "/v1/relay".equals(u.getPath());
+        } catch (Exception e) { return false; }
+    }
+
+    static String tokenFor(Context ctx, String urlText) {
+        try {
+            URL u = new URL(urlText);
+            String host = u.getHost();
+            if ("books.fishhawk.top".equals(host) || "n.novelia.cc".equals(host) || "forum.novelia.cc".equals(host)) return authToken(ctx);
+            if ((RELAY_HOST.equals(host) || LEGACY_RELAY_HOST.equals(host)) && "/v1/relay".equals(u.getPath())) return authToken(ctx);
+        } catch (Exception ignored) {}
+        return "";
+    }
+
+    static String[] relayCandidates(Context ctx, String urlText) {
+        String mode = relayMode(ctx);
+        String w = workerRelayUrl(urlText);
+        if (w == null || "off".equals(mode)) return new String[]{urlText};
+        if ("on".equals(mode)) return new String[]{w, urlText};
+        if ("auto".equals(mode) && relayOnly) return new String[]{w, urlText};
+        return new String[]{urlText, w};
+    }
     private static final String UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
                     + "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 NoveliaReader/1.0";
@@ -116,41 +166,24 @@ final class ApiClient {
         long now = System.currentTimeMillis();
         if (now - sp.getLong(LAST_REFRESH, 0) < 60000L) return "";
         sp.edit().putLong(LAST_REFRESH, now).apply();
-        HttpURLConnection conn = null;
-        try {
-            URL url = new URL(AUTH_BASE + "/api/v1/auth/refresh?app=n");
-            conn = (HttpURLConnection) url.openConnection(proxy(ctx));
-            conn.setConnectTimeout(CONNECT_TIMEOUT);
-            conn.setReadTimeout(READ_TIMEOUT);
-            conn.setRequestMethod("POST");
-            conn.setDoOutput(true);
-            conn.setFixedLengthStreamingMode(0);
-            conn.setRequestProperty("User-Agent", UA);
-            conn.setRequestProperty("Accept", "application/json,text/plain,*/*");
-            conn.setRequestProperty("Cookie", cookies);
-            conn.setRequestProperty("Origin", "https://books.fishhawk.top");
-            conn.setRequestProperty("Accept-Encoding", "gzip");
-            conn.getOutputStream().close();
-            int code = conn.getResponseCode();
-            saveCookies(ctx, conn);
-            if (code < 200 || code >= 300) return "";
-            InputStream raw = conn.getInputStream();
-            String body = readAll(raw, conn.getContentEncoding());
-            String token = body == null ? "" : body.trim();
-            if (token.startsWith("\"") && token.endsWith("\"") && token.length() > 2)
-                token = token.substring(1, token.length() - 1);
-            if (token.isEmpty()) return "";
-            JSONObject info;
-            try { info = jwtPayload(token); } catch (Exception e) { return ""; }
-            String user = info.optString("sub", sp.getString("user", ""));
-            sp.edit().putString("token", token).putString("user", user)
-                    .putLong("savedAt", System.currentTimeMillis()).apply();
-            return token;
-        } catch (Exception e) {
-            return "";
-        } finally {
-            if (conn != null) conn.disconnect();
+        String url = AUTH_BASE + "/api/v1/auth/refresh?app=n";
+        for (String target : relayCandidates(ctx, url)) {
+            try {
+                String body = httpText(ctx, target, "POST", "", null, "https://books.fishhawk.top", cookies, "application/json,text/plain,*/*", true, READ_TIMEOUT);
+                String token = body == null ? "" : body.trim();
+                if (token.startsWith("\"") && token.endsWith("\"") && token.length() > 2)
+                    token = token.substring(1, token.length() - 1);
+                if (token.isEmpty()) return "";
+                JSONObject info;
+                try { info = jwtPayload(token); } catch (Exception e) { return ""; }
+                String user = info.optString("sub", sp.getString("user", ""));
+                sp.edit().putString("token", token).putString("user", user)
+                        .putLong("savedAt", System.currentTimeMillis()).apply();
+                if (isWorkerRelayUrl(target)) relayOnly = true;
+                return token;
+            } catch (Exception ignored) {}
         }
+        return "";
     }
 
     private static void saveCookies(Context ctx, HttpURLConnection conn) {
@@ -221,67 +254,97 @@ final class ApiClient {
         ctx.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE).edit().clear().apply();
     }
 
+    private static String httpText(Context ctx, String urlText, String method, String body, String token,
+                                   String origin, String cookie, String accept, boolean saveCookies, int readTimeout) throws IOException {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlText);
+            conn = (HttpURLConnection) url.openConnection(proxy(ctx));
+            conn.setConnectTimeout(CONNECT_TIMEOUT);
+            conn.setReadTimeout(readTimeout);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestMethod(method);
+            conn.setRequestProperty("User-Agent", UA);
+            conn.setRequestProperty("Accept", accept == null ? "application/json,text/plain,*/*" : accept);
+            conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,ja;q=0.7");
+            conn.setRequestProperty("Accept-Encoding", "gzip");
+            conn.setRequestProperty("Connection", "keep-alive");
+            if (token != null && !token.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + token);
+            if (origin != null && !origin.isEmpty()) {
+                conn.setRequestProperty("Origin", origin);
+                conn.setRequestProperty("Referer", origin + "/");
+            }
+            if (cookie != null && !cookie.isEmpty()) conn.setRequestProperty("Cookie", cookie);
+            if ("POST".equals(method) || "PUT".equals(method)) {
+                byte[] bytes = (body == null ? "" : body).getBytes(StandardCharsets.UTF_8);
+                conn.setDoOutput(true);
+                conn.setFixedLengthStreamingMode(bytes.length);
+                if (bytes.length > 0) conn.setRequestProperty("Content-Type", "application/json");
+                OutputStream out = conn.getOutputStream();
+                out.write(bytes);
+                out.flush();
+                out.close();
+            }
+            int code = conn.getResponseCode();
+            if (saveCookies) saveCookies(ctx, conn);
+            InputStream raw = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            String text = readAll(raw, conn.getContentEncoding());
+            if (code < 200 || code >= 300) {
+                String msg = text == null ? "" : text.trim();
+                if (msg.length() > 300) msg = msg.substring(0, 300);
+                if (msg.isEmpty()) msg = "请求失败（" + code + "）";
+                throw new ApiException(code, msg);
+            }
+            return text == null ? "" : text;
+        } catch (ApiException e) {
+            throw e;
+        } catch (java.net.SocketTimeoutException e) {
+            throw new IOException("连接超时，请检查网络", e);
+        } catch (javax.net.ssl.SSLException e) {
+            throw new IOException("TLS 握手失败，请检查网络", e);
+        } catch (java.net.UnknownHostException e) {
+            throw new IOException("无法解析域名", e);
+        } catch (java.net.ConnectException e) {
+            throw new IOException("无法连接服务器，可能被网络屏蔽", e);
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException(e.getMessage() == null ? "请求失败" : e.getMessage(), e);
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
     static JSONObject login(Context ctx, String username, String password) throws IOException {
         if (username == null || username.trim().isEmpty() || password == null || password.isEmpty()) {
             throw new IOException("请填写用户名和密码");
         }
-        HttpURLConnection conn = null;
+        JSONObject payload = new JSONObject();
         try {
-            JSONObject payload = new JSONObject();
             payload.put("app", "n");
             payload.put("username", username.trim());
             payload.put("password", password);
-            byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
-
-            URL url = new URL("https://auth.novelia.cc/api/v1/auth/login");
-            conn = (HttpURLConnection) url.openConnection(proxy(ctx));
-            conn.setConnectTimeout(CONNECT_TIMEOUT);
-            conn.setReadTimeout(READ_TIMEOUT);
-            conn.setRequestMethod("POST");
-            conn.setDoOutput(true);
-            conn.setFixedLengthStreamingMode(bytes.length);
-            conn.setRequestProperty("User-Agent", UA);
-            conn.setRequestProperty("Accept", "application/json,text/plain,*/*");
-            conn.setRequestProperty("Content-Type", "application/json");
-            conn.setRequestProperty("Origin", "https://books.fishhawk.top");
-            conn.setRequestProperty("Accept-Encoding", "gzip");
-            OutputStream out = conn.getOutputStream();
-            out.write(bytes);
-            out.close();
-
-            int code = conn.getResponseCode();
-            saveCookies(ctx, conn);
-            InputStream raw = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-            String body = readAll(raw, conn.getContentEncoding());
-            if (code < 200 || code >= 300) {
-                String msg = body == null ? "" : body.trim();
-                if (msg.length() > 300) msg = msg.substring(0, 300);
-                if (msg.isEmpty()) msg = "登录失败（" + code + "）";
-                throw new ApiException(code, msg);
-            }
-            String token = body == null ? "" : body.trim();
-            if (token.startsWith("\"") && token.endsWith("\"") && token.length() > 2) {
-                token = token.substring(1, token.length() - 1);
-            }
-            if (token.isEmpty()) throw new IOException("登录服务没有返回令牌");
-            JSONObject info;
-            try { info = jwtPayload(token); } catch (Exception e) { throw new IOException("登录令牌格式异常"); }
-            String user = info.optString("sub", username.trim());
-            ctx.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE).edit()
-                    .putString("token", token)
-                    .putString("user", user)
-                    .putLong("savedAt", System.currentTimeMillis())
-                    .apply();
-            JSONObject result = authInfo(ctx);
-            result.put("ok", true);
-            return result;
-        } catch (ApiException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IOException(e.getMessage() == null ? "登录失败" : e.getMessage(), e);
-        } finally {
-            if (conn != null) conn.disconnect();
+        } catch (Exception e) { throw new IOException("登录参数错误"); }
+        String url = "https://auth.novelia.cc/api/v1/auth/login";
+        IOException last = null;
+        for (String target : relayCandidates(ctx, url)) {
+            try {
+                String body = httpText(ctx, target, "POST", payload.toString(), null, "https://books.fishhawk.top", null, "application/json,text/plain,*/*", true, READ_TIMEOUT);
+                String token = body == null ? "" : body.trim();
+                if (token.startsWith("\"") && token.endsWith("\"") && token.length() > 2) token = token.substring(1, token.length() - 1);
+                if (token.isEmpty()) throw new IOException("登录服务没有返回令牌");
+                JSONObject info = jwtPayload(token);
+                String user = info.optString("sub", username.trim());
+                ctx.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE).edit()
+                        .putString("token", token).putString("user", user)
+                        .putLong("savedAt", System.currentTimeMillis()).apply();
+                if (isWorkerRelayUrl(target)) relayOnly = true;
+                JSONObject result = authInfo(ctx);
+                result.put("ok", true);
+                return result;
+            } catch (IOException e) { last = e; } catch (Exception e) { last = new IOException("登录令牌格式异常"); }
         }
+        throw last == null ? new IOException("登录失败") : last;
     }
 
     static String requestOtp(Context ctx, String email, String turnstile) throws Exception {
@@ -322,42 +385,25 @@ final class ApiClient {
     }
 
     private static String postAuth(Context ctx, String urlText, JSONObject payload) throws IOException {
-        HttpURLConnection conn = null;
-        try {
-            byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
-            URL url = new URL(urlText);
-            conn = (HttpURLConnection) url.openConnection(proxy(ctx));
-            conn.setConnectTimeout(CONNECT_TIMEOUT);
-            conn.setReadTimeout(READ_TIMEOUT);
-            conn.setRequestMethod("POST");
-            conn.setDoOutput(true);
-            conn.setFixedLengthStreamingMode(bytes.length);
-            conn.setRequestProperty("User-Agent", UA);
-            conn.setRequestProperty("Accept", "application/json,text/plain,*/*");
-            conn.setRequestProperty("Content-Type", "application/json");
-            conn.setRequestProperty("Origin", "https://books.fishhawk.top");
-            OutputStream out = conn.getOutputStream();
-            out.write(bytes); out.close();
-            int code = conn.getResponseCode();
-            saveCookies(ctx, conn);
-            InputStream raw = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-            String body = readAll(raw, conn.getContentEncoding());
-            if (code < 200 || code >= 300) {
-                String msg = body == null ? "" : body.trim();
-                if (msg.length() > 300) msg = msg.substring(0, 300);
-                if (msg.isEmpty()) msg = "请求失败（" + code + "）";
-                throw new ApiException(code, msg);
-            }
-            return body == null ? "" : body.trim();
-        } finally { if (conn != null) conn.disconnect(); }
+        IOException last = null;
+        for (String target : relayCandidates(ctx, urlText)) {
+            try {
+                String body = httpText(ctx, target, "POST", payload == null ? "" : payload.toString(), null, "https://books.fishhawk.top", null, "application/json,text/plain,*/*", true, READ_TIMEOUT);
+                if (isWorkerRelayUrl(target)) relayOnly = true;
+                return body;
+            } catch (IOException e) { last = e; }
+        }
+        throw last == null ? new IOException("请求失败") : last;
     }
 
     static byte[] getBytes(Context ctx, String path) throws IOException {
         String urlText = path.startsWith("http://") || path.startsWith("https://")
                 ? path : activeBase + (path.startsWith("/") ? path.substring(1) : path);
+        IOException firstErr = null;
         try {
             return fetchBytes(ctx, urlText);
         } catch (IOException first) {
+            firstErr = first;
             if (urlText.startsWith(API_BASE)) {
                 String alt = FALLBACK_API_BASE + urlText.substring(API_BASE.length());
                 try {
@@ -366,8 +412,22 @@ final class ApiClient {
                     return body;
                 } catch (IOException ignored) {}
             }
-            throw first;
+            String mode = relayMode(ctx);
+            if (!"off".equals(mode)) {
+                String finalUrl = urlText.startsWith(API_BASE) ? activeBase + urlText.substring(API_BASE.length()) : urlText;
+                String w = workerRelayUrl(finalUrl);
+                if (w != null) {
+                    try {
+                        byte[] body = fetchBytes(ctx, w);
+                        if ("auto".equals(mode)) relayOnly = true;
+                        return body;
+                    } catch (IOException relayErr) {
+                        throw new IOException("直连失败：" + first.getMessage() + "；中转也失败：" + relayErr.getMessage(), first);
+                    }
+                }
+            }
         }
+        throw firstErr == null ? new IOException("下载失败") : firstErr;
     }
 
     private static byte[] fetchBytes(Context ctx, String urlText) throws IOException {
@@ -382,11 +442,8 @@ final class ApiClient {
             conn.setRequestProperty("User-Agent", UA);
             conn.setRequestProperty("Accept", "application/epub+zip,application/octet-stream,text/plain,*/*");
             conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,ja;q=0.7");
-            String host = url.getHost();
-            if ("books.fishhawk.top".equals(host) || "n.novelia.cc".equals(host) || "forum.novelia.cc".equals(host)) {
-                String token = authToken(ctx);
-                if (!token.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + token);
-            }
+            String token = tokenFor(ctx, urlText);
+            if (!token.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + token);
             int code = conn.getResponseCode();
             InputStream raw = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
             if (code < 200 || code >= 300) {
@@ -422,44 +479,15 @@ final class ApiClient {
     }
 
     static String postJson(Context ctx, String urlText, String jsonBody) throws IOException {
-        HttpURLConnection conn = null;
-        try {
-            byte[] bytes = (jsonBody == null ? "" : jsonBody).getBytes(StandardCharsets.UTF_8);
-            URL url = new URL(urlText);
-            conn = (HttpURLConnection) url.openConnection(proxy(ctx));
-            conn.setConnectTimeout(CONNECT_TIMEOUT);
-            conn.setReadTimeout(READ_TIMEOUT);
-            conn.setRequestMethod("POST");
-            conn.setDoOutput(true);
-            conn.setFixedLengthStreamingMode(bytes.length);
-            conn.setRequestProperty("User-Agent", UA);
-            conn.setRequestProperty("Accept", "application/json,text/plain,*/*");
-            conn.setRequestProperty("Content-Type", "application/json");
-            conn.setRequestProperty("Origin", "https://books.fishhawk.top");
-            conn.setRequestProperty("Accept-Encoding", "gzip");
-            String token = authToken(ctx);
-            if (!token.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + token);
-            OutputStream out = conn.getOutputStream();
-            out.write(bytes);
-            out.close();
-
-            int code = conn.getResponseCode();
-            InputStream raw = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-            String body = readAll(raw, conn.getContentEncoding());
-            if (code < 200 || code >= 300) {
-                String msg = body == null ? "" : body.trim();
-                if (msg.length() > 300) msg = msg.substring(0, 300);
-                if (msg.isEmpty()) msg = "请求失败（" + code + "）";
-                throw new ApiException(code, msg);
-            }
-            return body == null ? "" : body;
-        } catch (ApiException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IOException(e.getMessage() == null ? "评论请求失败" : e.getMessage(), e);
-        } finally {
-            if (conn != null) conn.disconnect();
+        IOException last = null;
+        for (String target : relayCandidates(ctx, urlText)) {
+            try {
+                String body = httpText(ctx, target, "POST", jsonBody, tokenFor(ctx, target), "https://books.fishhawk.top", null, "application/json,text/plain,*/*", false, READ_TIMEOUT);
+                if (isWorkerRelayUrl(target)) relayOnly = true;
+                return body == null ? "" : body;
+            } catch (IOException e) { last = e; }
         }
+        throw last == null ? new IOException("评论请求失败") : last;
     }
 
     static JSONObject proxyInfo(Context ctx) {
@@ -535,7 +563,7 @@ final class ApiClient {
             if (!"auto".equals(mode)) throw directError;
             if (directError instanceof ApiException) {
                 int code = ((ApiException) directError).status;
-                if (code == 401 || code == 404) throw directError;
+                if (code == 404) throw directError;
             }
             try {
                 String relayed = requestRelay(ctx, url);
@@ -548,14 +576,33 @@ final class ApiClient {
         }
     }
 
-    /** r.jina.ai returns a short metadata header followed by the original API body. */
+    /** Prefer our own Worker relay; keep r.jina.ai as a last-resort read-only fallback. */
     private static String requestRelay(Context ctx, String target) throws IOException {
-        String raw = request(ctx, "https://r.jina.ai/" + target);
-        int idx = raw.lastIndexOf("Markdown Content:");
-        if (idx >= 0) raw = raw.substring(idx + "Markdown Content:".length());
-        raw = raw.trim();
-        if (!looksJson(raw)) throw new IOException("只读加速返回了非 JSON 内容");
-        return raw;
+        IOException workerErr = null;
+        String w = workerRelayUrl(target);
+        if (w != null) {
+            try {
+                String raw = request(ctx, w);
+                if (!looksJson(raw)) throw new IOException("中转返回了非 JSON 内容");
+                return raw;
+            } catch (IOException e) { workerErr = e; }
+        }
+        try {
+            String legacy = "https://" + LEGACY_RELAY_HOST + "/v1/relay?u=" + URLEncoder.encode(target, "UTF-8");
+            String raw = request(ctx, legacy);
+            if (looksJson(raw)) return raw;
+        } catch (Exception ignored) {}
+        try {
+            String raw = request(ctx, "https://r.jina.ai/" + target);
+            int idx = raw.lastIndexOf("Markdown Content:");
+            if (idx >= 0) raw = raw.substring(idx + "Markdown Content:".length());
+            raw = raw.trim();
+            if (!looksJson(raw)) throw new IOException("只读加速返回了非 JSON 内容");
+            return raw;
+        } catch (IOException jinaErr) {
+            if (workerErr != null) throw new IOException("中转失败：" + workerErr.getMessage() + "；只读加速也失败：" + jinaErr.getMessage(), workerErr);
+            throw jinaErr;
+        }
     }
 
     static String getSite(Context ctx, String url) throws IOException {
@@ -563,48 +610,7 @@ final class ApiClient {
     }
 
     private static String request(Context ctx, String urlText) throws IOException {
-        HttpURLConnection conn = null;
-        try {
-            URL url = new URL(urlText);
-            conn = (HttpURLConnection) url.openConnection(proxy(ctx));
-            conn.setConnectTimeout(CONNECT_TIMEOUT);
-            conn.setReadTimeout(READ_TIMEOUT);
-            conn.setInstanceFollowRedirects(true);
-            conn.setRequestMethod("GET");
-            conn.setRequestProperty("User-Agent", UA);
-            conn.setRequestProperty("Accept", "application/json,text/plain,*/*");
-            conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,ja;q=0.7");
-            conn.setRequestProperty("Accept-Encoding", "gzip");
-            conn.setRequestProperty("Connection", "keep-alive");
-            String host = url.getHost();
-            if ("books.fishhawk.top".equals(host) || "n.novelia.cc".equals(host) || "forum.novelia.cc".equals(host)) {
-                String token = authToken(ctx);
-                if (!token.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + token);
-            }
-
-            int code = conn.getResponseCode();
-            InputStream raw = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-            String body = readAll(raw, conn.getContentEncoding());
-            if (code < 200 || code >= 300) {
-                String msg = body == null ? "" : body.trim();
-                if (msg.length() > 300) msg = msg.substring(0, 300);
-                if (msg.isEmpty()) msg = "服务器返回 " + code;
-                throw new ApiException(code, msg);
-            }
-            return body == null ? "" : body;
-        } catch (ApiException e) {
-            throw e;
-        } catch (java.net.SocketTimeoutException e) {
-            throw new IOException("连接超时，请检查网络或代理设置", e);
-        } catch (javax.net.ssl.SSLException e) {
-            throw new IOException("TLS 握手失败，请检查网络或代理设置", e);
-        } catch (java.net.UnknownHostException e) {
-            throw new IOException("无法解析域名 " + HOST, e);
-        } catch (java.net.ConnectException e) {
-            throw new IOException("无法连接服务器，可能被网络屏蔽", e);
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
+        return httpText(ctx, urlText, "GET", null, tokenFor(ctx, urlText), null, null, "application/json,text/plain,*/*", false, READ_TIMEOUT);
     }
 
     private static String readAll(InputStream in, String encoding) throws IOException {
@@ -634,8 +640,8 @@ final class ApiClient {
             long ms = System.currentTimeMillis() - t0;
             o.put("ok", true);
             o.put("ms", ms);
-            o.put("route", relayOnly ? "只读加速" : "直连");
-            o.put("message", "连接正常 · " + ms + " ms · " + (relayOnly ? "只读加速" : "直连"));
+            o.put("route", relayOnly ? "中转加速" : "直连");
+            o.put("message", "连接正常 · " + ms + " ms · " + (relayOnly ? "中转加速" : "直连"));
             o.put("sample", body.length());
         } catch (Exception e) {
             try {

@@ -3211,7 +3211,7 @@
     const p = state.proxy || {};
     const test = state.proxyResult;
     const logged = !!state.auth.loggedIn;
-    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.3', ''));
+    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.4', ''));
     const profile = '<section class="profile-card">'
       + '<div class="profile-head"><div class="profile-avatar">' + icon('user') + '</div>'
       + '<div class="profile-info"><b>' + (logged ? esc(state.auth.user || '已登录') : '原站账号') + '</b>'
@@ -3264,10 +3264,10 @@
       + '</div></div>'
 
       + '<div class="setting-group"><h3>网络线路</h3><div class="setting-card">'
-      + '<div class="setting-row"><div class="si">' + icon('cloud') + '</div><div class="st"><b>只读加速</b><span>直连失败时，通过第三方文本代理 r.jina.ai 读取目录和正文。</span><span style="color:var(--faint)">' + (R18_ENABLED ? '仅传输公开小说文本，不代理登录、图片或 R18 内容。' : '仅传输公开小说文本，不代理登录或图片。') + '</span></div></div>'
+      + '<div class="setting-row"><div class="si">' + icon('cloud') + '</div><div class="st"><b>中转加速</b><span>直连失败时，自动通过自建 Worker 中转读取目录、正文和账号接口。</span><span style="color:var(--faint)">' + (R18_ENABLED ? '中转仅转发必要请求，不保存内容与登录凭据。' : '中转仅转发必要请求，不保存内容与登录凭据。') + '</span></div></div>'
       + '<div style="padding:0 15px 14px"><div class="segmented" data-seg="relay">'
       + [['auto', '自动'], ['on', '强制开启'], ['off', '关闭']].map(x => '<button data-action="set-relay" data-value="' + x[0] + '" class="' + (state.relay === x[0] ? 'active' : '') + '">' + x[1] + '</button>').join('')
-      + '</div><div class="note">自动模式会先直连，失败后再切换到只读加速；速度较慢，适合临时阅读，不建议大批量下载。</div></div></div></div>'
+      + '</div><div class="note">自动模式会先直连，失败后切换到中转；开启后优先走中转；关闭则只直连。</div></div></div></div>'
 
       + '<div class="setting-group"><h3>代理</h3><div class="setting-card">'
       + '<div class="setting-row"><div class="si">' + icon('wifi') + '</div><div class="st"><b>代理设置</b><span>如你有自己的 HTTP / SOCKS5 代理，可在这里填写；系统全局 VPN 通常无需填写。</span></div></div>'
@@ -3282,7 +3282,7 @@
       + '<div class="proxy-actions"><button class="btn btn-ghost" data-action="save-proxy">保存</button>'
       + '<button class="btn btn-primary" data-action="test-proxy" ' + (state.proxyTesting ? 'disabled' : '') + '>' + (state.proxyTesting ? '<span class="spin"></span> 测试中' : '测试连接') + '</button></div>'
       + '<div id="proxy-result" class="test-result ' + (test ? 'show ' + (test.ok ? 'ok' : 'bad') : '') + '">' + (test ? esc(test.message || '') : '') + '</div>'
-      + '<div class="note">说明：本应用不提供 VPN 或网络接入服务；只读加速只是文本代理，仅用于公开小说内容。请使用你自己的网络工具访问原站，并遵守当地网络规定。</div>'
+      + '<div class="note">说明：本应用不提供 VPN。中转加速由自建 Worker 转发原站公开内容与账号接口；如仍无法访问，可自备合规网络工具。</div>'
       + '</div></div></div>'
 
       + '<div class="setting-group"><h3>存储</h3><div class="setting-card">'
@@ -3292,7 +3292,7 @@
 
       + '<div class="setting-group"><h3>关于</h3><div class="setting-card"><div class="about-card">'
       + '<div class="logo">N</div><b>Novelia 阅读</b>'
-      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.3', '1.0.1')) + '</p>'
+      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.4', '1.0.1')) + '</p>'
       + '<p>内容来自 <span style="color:var(--primary)">轻小说机翻机器人</span>。本应用只提供阅读与缓存工具，不存储、不传播作品内容，版权归原作者与站点所有。</p>'
       + '<div class="divider"></div>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="refresh-usage">'
@@ -3303,7 +3303,7 @@
       + '<div class="si">' + icon('wifi') + '</div><div class="st"><b>在线人数</b><span id="online-count">点击刷新</span></div>'
       + '<div class="sv">' + icon('refresh') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="check-app-update">'
-      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.3', '1.5.0')) + '</span></div>'
+      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.4', '1.5.0')) + '</span></div>'
       + '<div class="sv">' + icon('right') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="open-feedback">'
       + '<div class="si">' + icon('edit') + '</div><div class="st"><b>问题反馈</b><span>Bug、建议、内容问题，直接发送到服务器</span></div>'
@@ -4480,7 +4480,7 @@
         state.relay = el.getAttribute('data-value') || 'auto';
         if (native && native.relaySet) { try { native.relaySet(state.relay); } catch (e) {} }
         $$('[data-action="set-relay"]').forEach(x => x.classList.toggle('active', x === el));
-        toast(state.relay === 'off' ? '已关闭只读加速' : (state.relay === 'on' ? '已强制使用只读加速' : '直连失败时自动使用只读加速'));
+        toast(state.relay === 'off' ? '已关闭中转加速' : (state.relay === 'on' ? '已强制使用中转加速' : '直连失败时自动使用中转加速'));
         break;
       }
       case 'set-theme':
@@ -4516,7 +4516,7 @@
         if (native && native.openExternal) { try { native.openExternal('https://books.fishhawk.top/'); } catch (e) {} }
         break;
       case 'share-app':
-        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.3', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
+        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.4', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
         break;
       case 'exit-app':
         if (native && native.exit) { try { native.exit(); } catch (e) {} }

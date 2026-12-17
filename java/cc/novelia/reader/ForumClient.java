@@ -70,6 +70,19 @@ final class ForumClient {
     }
 
     private static String call(Context ctx, String method, String urlText, String body, String token, String origin) throws Exception {
+        Exception last = null;
+        for (String target : ApiClient.relayCandidates(ctx, urlText)) {
+            try {
+                return callOne(ctx, method, target, body, token, origin);
+            } catch (Exception e) {
+                last = e;
+            }
+        }
+        if (last != null) throw last;
+        throw new Exception("论坛请求失败");
+    }
+
+    private static String callOne(Context ctx, String method, String urlText, String body, String token, String origin) throws Exception {
         HttpURLConnection conn = null;
         try {
             URL url = new URL(urlText);

@@ -1,17 +1,17 @@
 {
-  "versionCode": 113,
-  "versionName": "2.0.3",
-  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.3.apk",
-  "notes": "2.0.3：修复从下载页打开本地导入书籍详情时报错加载失败；本地书直接读取本机元数据，已下载书在接口异常或离线时回退到本地详情；下载页本地书改为显示本地导入状态并支持阅读/详情/删除；错误提示不再显示冗长原始报文。",
+  "versionCode": 114,
+  "versionName": "2.0.4",
+  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.4.apk",
+  "notes": "2.0.4：新增自建中转加速节点，直连原站失败时自动切换中转，支持书源列表、搜索、详情、章节、文库、登录、论坛评论和下载，无需再手动开启 VPN；保留「自动 / 强制开启 / 关闭」网络线路设置。",
   "size": 11715926,
-  "sha256": "d053a6d7324f92e1ff5ac34efcf6d4392cd6a306c090881000120f8fa946de29",
+  "sha256": "baaddd7d5a31c692caf61955749b1bf3c628599991183ac0fd36cebcc36d4521",
   "minVersionCode": 0,
   "force": false,
   "notice": {
-    "id": "vpn-required-2026-11-14",
+    "id": "relay-auto-2026-12-17",
     "active": true,
-    "title": "必须使用 VPN 才能访问",
-    "message": "本软件必须使用可用的 VPN 或网络工具，才能连接原站和论坛；未开启时可能一直加载失败。\n\n应用本身不提供 VPN 或网络接入服务。请自备合规的网络工具，并遵守当地法律法规及原站条款。",
+    "title": "网络加速说明",
+    "message": "应用会优先直连原站；失败时自动通过自建中转加速节点连接，无需再手动开启 VPN。\n\n若中转也失败，请检查网络，或在「我的 → 设置 → 网络线路」中切换「自动 / 强制开启 / 关闭」。\n\n原站网页版、注册人机验证及部分外部图片仍可能需要可用的网络工具。",
     "button": "我知道了"
   }
 }
