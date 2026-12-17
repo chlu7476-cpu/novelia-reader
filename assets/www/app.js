@@ -65,6 +65,7 @@
     if (window.WENKU_INDEX && window.WENKU_INDEX.length) return Promise.resolve(window.WENKU_INDEX);
     if (wenkuIndexPromise) return wenkuIndexPromise;
     const urls = [
+      'wenku-index.js?v=1',
       'https://noveliarelay.dpdns.org/v1/hot/wenku-index.js?v=1',
       'https://novelia-api.gainful-mantis.workers.dev/v1/hot/wenku-index.js?v=1'
     ];
@@ -3228,7 +3229,7 @@
     const extGroup = extEntries.length ? '<div class="setting-group"><h3>扩展功能</h3><div class="setting-card">' + extEntries.map(function (en) { return en.html || settingRow(en.icon || 'list', en.label || '', en.sub || '', en.action || '', en.trailing || 'chevron'); }).join('') + '</div></div>' : '';
     const test = state.proxyResult;
     const logged = !!state.auth.loggedIn;
-    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.9', ''));
+    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.10', ''));
     const profile = '<section class="profile-card">'
       + '<div class="profile-head"><div class="profile-avatar">' + icon('user') + '</div>'
       + '<div class="profile-info"><b>' + (logged ? esc(state.auth.user || '已登录') : '原站账号') + '</b>'
@@ -3310,7 +3311,7 @@
 
       + '<div class="setting-group"><h3>关于</h3><div class="setting-card"><div class="about-card">'
       + '<div class="logo">N</div><b>Novelia 阅读</b>'
-      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.9', '1.0.1')) + '</p>'
+      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.10', '1.0.1')) + '</p>'
       + '<p>内容来自 <span style="color:var(--primary)">轻小说机翻机器人</span>。本应用只提供阅读与缓存工具，不存储、不传播作品内容，版权归原作者与站点所有。</p>'
       + '<div class="divider"></div>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="refresh-usage">'
@@ -3321,7 +3322,7 @@
       + '<div class="si">' + icon('wifi') + '</div><div class="st"><b>在线人数</b><span id="online-count">点击刷新</span></div>'
       + '<div class="sv">' + icon('refresh') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="check-app-update">'
-      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.9', '1.5.0')) + '</span></div>'
+      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.10', '1.5.0')) + '</span></div>'
       + '<div class="sv">' + icon('right') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="open-feedback">'
       + '<div class="si">' + icon('edit') + '</div><div class="st"><b>问题反馈</b><span>Bug、建议、内容问题，直接发送到服务器</span></div>'
@@ -4534,7 +4535,7 @@
         if (native && native.openExternal) { try { native.openExternal('https://books.fishhawk.top/'); } catch (e) {} }
         break;
       case 'share-app':
-        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.9', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
+        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.10', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
         break;
       case 'exit-app':
         if (native && native.exit) { try { native.exit(); } catch (e) {} }
@@ -4691,7 +4692,7 @@
    * ------------------------------------------------------------------ */
   const NT_EXT = window.Novelia = window.Novelia || {};
   NT_EXT.ext = NT_EXT.ext || { routes: {}, profileEntries: [], actions: {} };
-  NT_EXT.version = '2.0.9';
+  NT_EXT.version = '2.0.10';
   NT_EXT.registerRoute = function (name, fn) {
     if (name && typeof fn === 'function') NT_EXT.ext.routes[String(name)] = fn;
   };
