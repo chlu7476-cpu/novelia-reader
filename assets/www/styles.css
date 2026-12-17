@@ -1157,3 +1157,8 @@ body::before {
 .book-row .cover .cover-title,
 .sc-cover .cover-title,
 .iso-cover .cover-title { top: 50%; transform: translateY(-48%); max-height: 72%; }
+
+
+/* spine title clarity with system fonts */
+.iso-spine .iso-title { font-family: system-ui, -apple-system, "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif; font-weight: 400 !important; font-size: 11px !important; letter-spacing: -0.35px !important; line-height: 1.02 !important; -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; text-shadow: none !important; -webkit-text-stroke: 0 !important; max-height: calc(var(--body-h) - 38px) !important; }
+.spine-book .spine-title { font-family: system-ui, -apple-system, "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif; font-weight: 400 !important; font-size: 10px !important; letter-spacing: 0 !important; text-shadow: none !important; }

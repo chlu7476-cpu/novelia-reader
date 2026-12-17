@@ -1,10 +1,10 @@
 {
-  "versionCode": 116,
-  "versionName": "2.0.6",
-  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.6.apk",
-  "notes": "2.0.6：APK 大幅瘦身，体积从约 11.7 MB 降到 1.7 MB 左右——图标字体改为内联 SVG，移除内置中文字体改用系统字体；下载更快，功能不变（保留中转加速、热更新通道与阅读历史扩展）。",
+  "versionCode": 117,
+  "versionName": "2.0.7",
+  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.7.apk",
+  "notes": "2.0.7：修复 3D 书脊文字在系统字体下糊成白块的问题；在线人数、反馈与心跳改用自建中转域名；App 内更新支持从自建中转镜像下载；优化中转跨域预检。",
   "size": 1726090,
-  "sha256": "7fd9024711f0b17462d97ee59589e2e5768f34edc76d808ab5c3151aba46b576",
+  "sha256": "af5c446e061a56e680c127973aa7d3068b2923aee5e3a7a08365f450ee7e2c50",
   "minVersionCode": 0,
   "force": false,
   "notice": {

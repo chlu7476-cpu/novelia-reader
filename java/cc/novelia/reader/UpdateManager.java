@@ -18,7 +18,7 @@ import java.util.Locale;
 
 /** Static GitHub Pages update channel: update.json + signed APK. */
 final class UpdateManager {
-    static final String MANIFEST_URL = "https://novelia-api.gainful-mantis.workers.dev/v1/update";
+    static final String MANIFEST_URL = "https://noveliarelay.dpdns.org/v1/update";
     static final String FALLBACK_MANIFEST_URL = "https://chlu7476-cpu.github.io/novelia-reader/update.json";
     private static final String APK_HOST = "chlu7476-cpu.github.io";
     private static boolean downloading = false;
@@ -80,7 +80,7 @@ final class UpdateManager {
         try {
             URL u = new URL(url);
             String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.US);
-            if (!"https".equalsIgnoreCase(u.getProtocol()) || (!APK_HOST.equalsIgnoreCase(host) && !"novelia-api.gainful-mantis.workers.dev".equalsIgnoreCase(host))) {
+            if (!"https".equalsIgnoreCase(u.getProtocol()) || (!APK_HOST.equalsIgnoreCase(host) && !"novelia-api.gainful-mantis.workers.dev".equalsIgnoreCase(host) && !"noveliarelay.dpdns.org".equalsIgnoreCase(host))) {
                 throw new Exception("更新地址不合法");
             }
             if (tmp.exists()) tmp.delete();
