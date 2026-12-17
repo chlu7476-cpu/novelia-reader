@@ -1,10 +1,10 @@
 {
-  "versionCode": 117,
-  "versionName": "2.0.7",
-  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.7.apk",
-  "notes": "2.0.7：修复 3D 书脊文字在系统字体下糊成白块的问题；在线人数、反馈与心跳改用自建中转域名；App 内更新支持从自建中转镜像下载；优化中转跨域预检。",
+  "versionCode": 118,
+  "versionName": "2.0.8",
+  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.8.apk",
+  "notes": "2.0.8：修复 3D 书脊文字被裁切的问题，书脊标题改为居中旋转排版；继续支持热更新与自建中转。",
   "size": 1726090,
-  "sha256": "af5c446e061a56e680c127973aa7d3068b2923aee5e3a7a08365f450ee7e2c50",
+  "sha256": "8e11e877136c29824a2959f5a9b52a6624c209990223241d4968f9079123d835",
   "minVersionCode": 0,
   "force": false,
   "notice": {
