@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://chlu7476-cpu.github.io/novelia-reader/sitemap.xml
