@@ -82,8 +82,8 @@ a{color:var(--green)}
     <h1>把日文轻小说<br><em>装进口袋。</em></h1>
     <p class="lead">多书源、文库 EPUB、分卷阅读、插图、双语对照、标签搜索、整本缓存。全新 Material 3 界面、3D 书脊书架、书评、并发批量下载，书和图按需缓存。</p>
     <div class="dl">
-      <a class="btn btn-main" href="https://noveliarelay.dpdns.org/v1/apk/2.0.10.apk" download="NoveliaReader-2.0.10.apk">下载 APK · 2.0.10</a>
-      <a class="btn btn-ghost" href="./NoveliaReader-2.0.10.apk" download="NoveliaReader-2.0.10.apk">备用下载</a>
+      <a class="btn btn-main" href="https://wwbfb.lanzouu.com/iGfQa4k35dri" target="_blank" rel="noopener" data-dl="1">蓝奏云高速下载 · 2.0.10</a>
+      <a class="btn btn-ghost" href="https://noveliarelay.dpdns.org/v1/apk/2.0.10.apk" download="NoveliaReader-2.0.10.apk" data-dl="1">备用下载</a>
       <a class="btn btn-ghost" href="https://github.com/chlu7476-cpu/novelia-reader" rel="noopener">查看源码</a>
     </div>
     <div class="meta">Android 8.0+ · 约 1.7 MB · 无广告 · 不含 R18 内容 · 数据保存在本机</div>
@@ -115,7 +115,7 @@ a{color:var(--green)}
 
   <h2>安装步骤</h2>
   <ol>
-    <li>点上面的按钮下载 APK。</li>
+    <li>点上面的「蓝奏云高速下载」按钮，在蓝奏云页面点下载 APK。</li>
     <li>在文件管理器里打开，允许“安装未知应用”。</li>
     <li>安装后打开，首次进入可能需要你自己的网络工具访问原站。</li>
     <li>作品详情页可下载整本，之后断网也能读。</li>
@@ -126,7 +126,7 @@ a{color:var(--green)}
 
   <div class="sticky-dl" id="sticky-dl">
     <div class="sd-info"><b>Novelia Reader 2.0.10</b><span>Android 8.0+ · 约 1.7 MB · 无广告</span></div>
-    <a class="btn btn-main" href="https://noveliarelay.dpdns.org/v1/apk/2.0.10.apk" download="NoveliaReader-2.0.10.apk">下载</a>
+    <a class="btn btn-main" href="https://wwbfb.lanzouu.com/iGfQa4k35dri" target="_blank" rel="noopener" data-dl="1">蓝奏高速下载</a>
   </div>
 
   <div class="modal-scrim" id="share-modal" role="dialog" aria-modal="true" aria-labelledby="share-title">
@@ -146,7 +146,7 @@ a{color:var(--green)}
   <h2>下载不了？</h2>
   <ol>
     <li>在微信 / QQ 里打开：点右上角「⋯」→「在浏览器打开」，再点下载按钮。</li>
-    <li>下载按钮没反应：试试上方「备用下载」，或复制本页链接到系统浏览器。</li>
+    <li>蓝奏云页面打不开：试试上方「备用下载」，或复制本页链接到系统浏览器。</li>
     <li>安装时提示未知来源：在系统设置里允许当前浏览器「安装未知应用」。</li>
     <li>仅支持 Android 8.0 及以上；iPhone / iPad 暂不支持。</li>
   </ol>
@@ -198,7 +198,7 @@ a{color:var(--green)}
     else if(/Android/i.test(ua)) osTip.textContent='安卓用户请直接点上方按钮下载；如按钮无反应，请用系统浏览器打开本页。';
     else osTip.textContent='电脑端请用手机扫描下方二维码下载 Android 安装包。';
   }
-  var dls=document.querySelectorAll('a[download]');
+  var dls=document.querySelectorAll('a[data-dl],a[download]');
   for(var di=0;di<dls.length;di++){
     dls[di].addEventListener('click', function(){ track('download'); setTimeout(showModal, 500); });
   }
