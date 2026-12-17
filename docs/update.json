@@ -1,10 +1,10 @@
 {
-  "versionCode": 115,
-  "versionName": "2.0.5",
-  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.5.apk",
-  "notes": "2.0.5：新增热更新扩展通道，可在不发 APK 的情况下通过 Worker 下发阅读历史等扩展页面；本版首次内置热更新加载器，并已远程下发「阅读历史」功能，可在「我的 → 扩展功能 → 阅读历史」查看最近阅读作品、进度、阅读时长并继续阅读。",
-  "size": 11720022,
-  "sha256": "eff514d62bb0878fb0f663604fd8eece4a3d81cea5355050b5de31982ab00b5b",
+  "versionCode": 116,
+  "versionName": "2.0.6",
+  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.6.apk",
+  "notes": "2.0.6：APK 大幅瘦身，体积从约 11.7 MB 降到 1.7 MB 左右——图标字体改为内联 SVG，移除内置中文字体改用系统字体；下载更快，功能不变（保留中转加速、热更新通道与阅读历史扩展）。",
+  "size": 1726090,
+  "sha256": "7fd9024711f0b17462d97ee59589e2e5768f34edc76d808ab5c3151aba46b576",
   "minVersionCode": 0,
   "force": false,
   "notice": {
