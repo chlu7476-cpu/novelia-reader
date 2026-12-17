@@ -497,6 +497,10 @@
     else if (r.name === 'stats') view = statsView();
     else if (r.name === 'wenku') view = r.seg[1] ? wenkuBookView() : wenkuView();
     else if (r.name === 'forum') view = r.seg[1] ? forumPostView() : forumView();
+    else if (window.Novelia && window.Novelia.ext && typeof window.Novelia.ext.routes[r.name] === 'function') {
+      try { view = window.Novelia.ext.routes[r.name](r); } catch (e) { view = { html: shell(errorCard('扩展页面加载失败', 'retry-ext'), null), tab: null }; }
+      if (!view || typeof view === 'object' && !view.html) view = homeView();
+    }
     else view = homeView();
     const renderKey = r.name + '|' + JSON.stringify(r.seg || []);
     const routeChanged = state.lastRenderKey !== renderKey;
@@ -3209,9 +3213,11 @@
   }
   function settingsView() {
     const p = state.proxy || {};
+    const extEntries = (window.Novelia && window.Novelia.ext && window.Novelia.ext.profileEntries) || [];
+    const extGroup = extEntries.length ? '<div class="setting-group"><h3>扩展功能</h3><div class="setting-card">' + extEntries.map(function (en) { return en.html || settingRow(en.icon || 'list', en.label || '', en.sub || '', en.action || '', en.trailing || 'chevron'); }).join('') + '</div></div>' : '';
     const test = state.proxyResult;
     const logged = !!state.auth.loggedIn;
-    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.4', ''));
+    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.5', ''));
     const profile = '<section class="profile-card">'
       + '<div class="profile-head"><div class="profile-avatar">' + icon('user') + '</div>'
       + '<div class="profile-info"><b>' + (logged ? esc(state.auth.user || '已登录') : '原站账号') + '</b>'
@@ -3246,6 +3252,7 @@
       + '<div class="setting-row"><div class="si">' + icon('download') + '</div><div class="st"><b>自动下载新增章节</b><span>只下载新增部分，不动已有缓存</span></div><button class="switch ' + (settings.autoDownloadNew ? 'on' : '') + '" data-action="toggle-auto-download"></button></div>'
       + settingRow('star', '阅读统计', '阅读时长、章节、趋势和年度报告', 'go-stats', 'chevron')
       + '</div></div>'
+      + extGroup
       + '<div class="setting-group"><h3>隐私</h3><div class="setting-card">'
       + settingRow('user', state.privacy.hasPin ? '隐私锁已开启' : '隐私锁未开启', state.privacy.hasPin ? '冷启动需要 PIN；可隐藏最近任务和截图' : '设置 PIN，避免别人打开你的书架', 'open-privacy', 'chevron')
       + '</div></div>'
@@ -3292,7 +3299,7 @@
 
       + '<div class="setting-group"><h3>关于</h3><div class="setting-card"><div class="about-card">'
       + '<div class="logo">N</div><b>Novelia 阅读</b>'
-      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.4', '1.0.1')) + '</p>'
+      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.5', '1.0.1')) + '</p>'
       + '<p>内容来自 <span style="color:var(--primary)">轻小说机翻机器人</span>。本应用只提供阅读与缓存工具，不存储、不传播作品内容，版权归原作者与站点所有。</p>'
       + '<div class="divider"></div>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="refresh-usage">'
@@ -3303,7 +3310,7 @@
       + '<div class="si">' + icon('wifi') + '</div><div class="st"><b>在线人数</b><span id="online-count">点击刷新</span></div>'
       + '<div class="sv">' + icon('refresh') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="check-app-update">'
-      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.4', '1.5.0')) + '</span></div>'
+      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.5', '1.5.0')) + '</span></div>'
       + '<div class="sv">' + icon('right') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="open-feedback">'
       + '<div class="si">' + icon('edit') + '</div><div class="st"><b>问题反馈</b><span>Bug、建议、内容问题，直接发送到服务器</span></div>'
@@ -4516,7 +4523,7 @@
         if (native && native.openExternal) { try { native.openExternal('https://books.fishhawk.top/'); } catch (e) {} }
         break;
       case 'share-app':
-        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.4', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
+        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.5', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
         break;
       case 'exit-app':
         if (native && native.exit) { try { native.exit(); } catch (e) {} }
@@ -4529,6 +4536,9 @@
         closeSheet();
         break;
       default:
+        if (window.Novelia && window.Novelia.ext && window.Novelia.ext.actions && typeof window.Novelia.ext.actions[action] === 'function') {
+          try { await window.Novelia.ext.actions[action](el, e); } catch (err) {}
+        }
         break;
     }
   });
@@ -4666,6 +4676,131 @@
   });
 
   /* ------------------------------------------------------------------ *
+   *  Extension API + remote hot update
+   * ------------------------------------------------------------------ */
+  const NT_EXT = window.Novelia = window.Novelia || {};
+  NT_EXT.ext = NT_EXT.ext || { routes: {}, profileEntries: [], actions: {} };
+  NT_EXT.version = '2.0.5';
+  NT_EXT.registerRoute = function (name, fn) {
+    if (name && typeof fn === 'function') NT_EXT.ext.routes[String(name)] = fn;
+  };
+  NT_EXT.registerProfileEntry = function (entry) {
+    if (!entry) return;
+    const list = NT_EXT.ext.profileEntries;
+    if (entry.id) {
+      const i = list.findIndex(function (x) { return x && x.id === entry.id; });
+      if (i >= 0) { list[i] = entry; return; }
+    }
+    list.push(entry);
+  };
+  NT_EXT.registerAction = function (name, fn) {
+    if (name && typeof fn === 'function') NT_EXT.ext.actions[String(name)] = fn;
+  };
+  NT_EXT.registerStyle = function (css) {
+    if (!css) return;
+    const st = document.createElement('style');
+    st.setAttribute('data-novelia-ext', '1');
+    st.textContent = String(css);
+    document.head.appendChild(st);
+  };
+  NT_EXT.navigate = navigate;
+  NT_EXT.rerender = render;
+  NT_EXT.esc = esc;
+  NT_EXT.icon = icon;
+  NT_EXT.topbar = topbar;
+  NT_EXT.shell = shell;
+  NT_EXT.coverHtml = coverHtml;
+  NT_EXT.showSheet = showSheet;
+  NT_EXT.closeSheet = closeSheet;
+  NT_EXT.toast = toast;
+  NT_EXT.getState = function () { return state; };
+  NT_EXT.getProgress = function () { return progress; };
+  NT_EXT.getShelf = function () { return shelf; };
+  NT_EXT.getSettings = function () { return settings; };
+  NT_EXT.getStats = function () { return loadStats(); };
+  NT_EXT.getRoute = function () { return state.route; };
+  NT_EXT.openFromProgress = openFromProgress;
+  NT_EXT.openReader = openReader;
+  NT_EXT.fmtDate = fmtDate;
+  NT_EXT.relTime = relTime;
+  NT_EXT.fmtDuration = fmtDuration;
+  NT_EXT.fmtNum = fmtNum;
+  NT_EXT.loadJSON = loadJSON;
+  NT_EXT.saveJSON = saveJSON;
+  NT_EXT.isR18Enabled = R18_ENABLED;
+
+  const HOT_BASES = ['https://noveliarelay.dpdns.org', 'https://novelia-api.gainful-mantis.workers.dev'];
+  let hotAppliedVersion = 0;
+  function hotFetchText(url, timeoutMs) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs || 6000) : null;
+    return fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    }).finally(function () { if (timer) clearTimeout(timer); });
+  }
+  function hotResolveUrl(base, p) {
+    let url = /^https:\/\//i.test(p) ? p : base + (p.charAt(0) === '/' ? p : '/' + p);
+    if (!HOT_BASES.some(function (b) { return url.indexOf(b + '/') === 0; })) throw new Error('不允许的热更新地址');
+    return url;
+  }
+  function hotApplyBundle(bundle) {
+    if (!bundle || !bundle.version) return;
+    const old = document.querySelectorAll('style[data-novelia-hot], style[data-novelia-ext]');
+    for (let i = 0; i < old.length; i++) old[i].remove();
+    (bundle.css || []).forEach(function (css) {
+      const st = document.createElement('style');
+      st.setAttribute('data-novelia-hot', '1');
+      st.textContent = String(css || '');
+      document.head.appendChild(st);
+    });
+    (bundle.scripts || []).forEach(function (item, i) {
+      const code = item && item.code ? item.code : '';
+      if (!code) return;
+      try { new Function(code + '\n//# sourceURL=novelia-hot-' + i + '.js')(); } catch (e) {}
+    });
+    hotAppliedVersion = Number(bundle.version) || 0;
+  }
+  function hotLoadCache() {
+    const b = loadJSON('nr.hot.bundle', null);
+    if (b && b.version && Array.isArray(b.scripts) && b.scripts.length) {
+      try { hotApplyBundle(b); } catch (e) {}
+    }
+  }
+  async function hotRefresh() {
+    for (let i = 0; i < HOT_BASES.length; i++) {
+      const base = HOT_BASES[i];
+      try {
+        const raw = await hotFetchText(base + '/v1/hot/manifest.json?t=' + Date.now());
+        const manifest = JSON.parse(raw);
+        if (!manifest || !manifest.version) return;
+        if (Number(manifest.version) === hotAppliedVersion) return;
+        const scripts = [];
+        const jsList = Array.isArray(manifest.js) ? manifest.js : [];
+        for (let j = 0; j < jsList.length; j++) {
+          const url = hotResolveUrl(base, jsList[j]);
+          scripts.push({ url: url, code: await hotFetchText(url) });
+        }
+        const css = [];
+        const cssList = Array.isArray(manifest.css) ? manifest.css : [];
+        for (let j = 0; j < cssList.length; j++) {
+          const url = hotResolveUrl(base, cssList[j]);
+          css.push(await hotFetchText(url));
+        }
+        const bundle = { version: manifest.version, scripts: scripts, css: css };
+        hotApplyBundle(bundle);
+        try { saveJSON('nr.hot.bundle', bundle); } catch (e) {}
+        if (state.route && (window.Novelia.ext.routes[state.route.name] || state.route.name === 'settings')) render();
+        return;
+      } catch (e) {}
+    }
+  }
+  function initHotUpdate() {
+    hotLoadCache();
+    setTimeout(hotRefresh, 500);
+  }
+
+  /* ------------------------------------------------------------------ *
    *  Boot
    * ------------------------------------------------------------------ */
   try {
@@ -4675,6 +4810,7 @@
     loadPrivacy();
     if (state.privacy.hasPin) state.locked = true;
     refreshDownloads();
+    initHotUpdate();
     state.route = parseRoute();
     onRoute();
     setTimeout(maybeAutoCheckUpdate, 300);

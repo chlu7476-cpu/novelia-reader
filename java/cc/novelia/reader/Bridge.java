@@ -516,7 +516,7 @@ final class Bridge {
 
     @JavascriptInterface
     public String version() {
-        return "2.0.4";
+        return "2.0.5";
     }
 
     @JavascriptInterface

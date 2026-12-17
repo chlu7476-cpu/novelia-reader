@@ -1,10 +1,10 @@
 {
-  "versionCode": 114,
-  "versionName": "2.0.4",
-  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.4.apk",
-  "notes": "2.0.4：新增自建中转加速节点，直连原站失败时自动切换中转，支持书源列表、搜索、详情、章节、文库、登录、论坛评论和下载，无需再手动开启 VPN；保留「自动 / 强制开启 / 关闭」网络线路设置。",
-  "size": 11715926,
-  "sha256": "baaddd7d5a31c692caf61955749b1bf3c628599991183ac0fd36cebcc36d4521",
+  "versionCode": 115,
+  "versionName": "2.0.5",
+  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.5.apk",
+  "notes": "2.0.5：新增热更新扩展通道，可在不发 APK 的情况下通过 Worker 下发阅读历史等扩展页面；本版首次内置热更新加载器，并已远程下发「阅读历史」功能，可在「我的 → 扩展功能 → 阅读历史」查看最近阅读作品、进度、阅读时长并继续阅读。",
+  "size": 11720022,
+  "sha256": "eff514d62bb0878fb0f663604fd8eece4a3d81cea5355050b5de31982ab00b5b",
   "minVersionCode": 0,
   "force": false,
   "notice": {
