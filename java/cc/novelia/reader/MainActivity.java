@@ -32,6 +32,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
@@ -59,6 +60,7 @@ public class MainActivity extends Activity {
     private String pendingBookMime;
     private String pendingFolderId;
     private java.util.ArrayList<File> pendingFolderFiles;
+    private int pendingFolderPreFailed = 0;
     private String pendingLocalImportId;
     private String pendingTurnstileId;
 
@@ -223,8 +225,10 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
-        s.setAllowFileAccess(true);
-        s.setAllowContentAccess(true);
+        // 只允许读取打包的 android_asset（该路径不受 allowFileAccess 影响），
+        // 禁止 WebView 加载任意 file:// 或 content:// 页面，避免外部页面调用 Native Bridge。
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
         s.setLoadsImagesAutomatically(true);
         s.setBlockNetworkImage(false);
         s.setDefaultTextEncodingName("UTF-8");
@@ -244,12 +248,14 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (request == null || request.getUrl() == null) return true;
+                String raw = request.getUrl().toString();
                 String scheme = request.getUrl().getScheme();
-                if ("file".equals(scheme) || "about".equals(scheme) || "data".equals(scheme)) return false;
+                // 仅允许打包的资产页面（index/reader/home 等），且路径不能穿越。
+                if ("file".equals(scheme) && raw.startsWith("file:///android_asset/www/") && !raw.contains("..")) return false;
+                if ("about".equals(scheme) && raw.startsWith("about:blank")) return false;
                 try {
-                    URL u = new URL(request.getUrl().toString());
+                    URL u = new URL(raw);
                     if ("n.novelia.cc".equals(u.getHost()) || "books.fishhawk.top".equals(u.getHost())) {
-                        // Keep the app's own shell. Site pages are opened in a browser instead.
                         return true;
                     }
                 } catch (Exception ignored) {}
@@ -260,6 +266,15 @@ public class MainActivity extends Activity {
                     startActivity(i);
                 } catch (Exception ignored) {}
                 return true;
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (url != null && url.startsWith("file:///android_asset/www/") && !url.contains("..")) return;
+                if (url != null && url.startsWith("about:blank")) return;
+                try { view.stopLoading(); } catch (Exception ignored) {}
+                try { view.loadUrl(START_URL); } catch (Exception ignored) {}
             }
 
             @Override
@@ -407,12 +422,17 @@ public class MainActivity extends Activity {
     }
 
     void startExportFolder(String id, java.util.ArrayList<File> files) {
+        startExportFolder(id, files, 0);
+    }
+
+    void startExportFolder(String id, java.util.ArrayList<File> files, int preFailed) {
         if (files == null || files.isEmpty()) {
             if (bridge != null) bridge.deliver(id, 0, "没有可导出的文件");
             return;
         }
         pendingFolderId = id;
         pendingFolderFiles = files;
+        pendingFolderPreFailed = Math.max(0, preFailed);
         try {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
@@ -420,7 +440,25 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             pendingFolderId = null;
             pendingFolderFiles = null;
+            pendingFolderPreFailed = 0;
             if (bridge != null) bridge.deliver(id, 0, "无法打开文件夹选择器");
+        }
+    }
+
+    /** Write base64-encoded bytes to cache then launch the system save dialog (for hot-updated exporters). */
+    void startExportBase64(String id, String base64, String filename, String mime) {
+        try {
+            byte[] data = android.util.Base64.decode(base64 == null ? "" : base64, android.util.Base64.DEFAULT);
+            File dir = new File(getCacheDir(), "exports");
+            if (!dir.exists()) dir.mkdirs();
+            String safe = filename == null ? "Novelia.txt" : filename.replaceAll("[\\/:*?\"<>|\r\n]+", "_").trim();
+            if (safe.isEmpty()) safe = "Novelia.txt";
+            File f = new File(dir, safe);
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(f)) { fos.write(data); }
+            String m = mime == null || mime.trim().isEmpty() ? "application/octet-stream" : mime;
+            startExportFile(id, f, safe, m);
+        } catch (Exception e) {
+            if (bridge != null) bridge.deliver(id, 0, e.getMessage() == null ? "导出失败" : e.getMessage());
         }
     }
 
@@ -528,21 +566,41 @@ public class MainActivity extends Activity {
                 bridge.deliver(id, 0, "已取消");
                 return;
             }
-            int ok = 0, fail = 0;
+            int ok = 0, fail = pendingFolderPreFailed;
+            pendingFolderPreFailed = 0;
             try {
                 Uri tree = data.getData();
+                Uri parent = tree;
+                try { parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)); } catch (Exception ignored) {}
+                HashMap<String, Integer> usedNames = new HashMap<>();
                 for (File file : files) {
+                    InputStream in = null;
+                    OutputStream out = null;
                     try {
                         String mime = file.getName().endsWith(".epub") ? "application/epub+zip" : "text/plain";
-                        Uri doc = DocumentsContract.createDocument(getContentResolver(), tree, mime, file.getName());
+                        String display = file.getName();
+                        int dot = display.lastIndexOf('.');
+                        String base = dot > 0 ? display.substring(0, dot) : display;
+                        String ext = dot > 0 ? display.substring(dot) : "";
+                        Integer seen = usedNames.get(display);
+                        if (seen == null) usedNames.put(display, 1);
+                        else { usedNames.put(display, seen + 1); display = base + " (" + (seen + 1) + ")" + ext; }
+                        Uri doc;
+                        try { doc = DocumentsContract.createDocument(getContentResolver(), parent, mime, display); }
+                        catch (Exception e) { doc = DocumentsContract.createDocument(getContentResolver(), tree, mime, display); }
                         if (doc == null) { fail++; continue; }
-                        InputStream in = new FileInputStream(file);
-                        OutputStream out = getContentResolver().openOutputStream(doc, "wt");
-                        if (out == null) { in.close(); fail++; continue; }
+                        in = new FileInputStream(file);
+                        out = getContentResolver().openOutputStream(doc, "wt");
+                        if (out == null) { fail++; continue; }
                         byte[] buf = new byte[8192]; int n;
                         while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
-                        in.close(); out.flush(); out.close(); ok++;
+                        out.flush();
+                        ok++;
                     } catch (Exception e) { fail++; }
+                    finally {
+                        try { if (in != null) in.close(); } catch (Exception ignored) {}
+                        try { if (out != null) out.close(); } catch (Exception ignored) {}
+                    }
                 }
                 bridge.deliver(id, 200, "saved:" + ok + (fail > 0 ? ",failed:" + fail : ""));
             } catch (Exception e) {

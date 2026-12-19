@@ -146,15 +146,26 @@ final class ApiClient {
         SharedPreferences sp = ctx.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE);
         String token = sp.getString("token", "");
         if (token == null) token = "";
-        try {
-            long exp = token.isEmpty() ? 0 : jwtPayload(token).optLong("exp", 0);
-            if (token.isEmpty() || (exp > 0 && exp * 1000L <= System.currentTimeMillis() + 60000L)) {
-                token = refreshSession(ctx);
+        boolean needRefresh = token.isEmpty();
+        if (!needRefresh) {
+            try {
+                long exp = jwtPayload(token).optLong("exp", 0);
+                if (exp > 0 && exp * 1000L <= System.currentTimeMillis() + 60000L) needRefresh = true;
+            } catch (Exception e) {
+                // 损坏的 JWT 不能继续沿用：立刻清掉本地 token，再尝试 Cookie 续期
+                sp.edit().remove("token").remove("user").apply();
+                token = "";
+                needRefresh = true;
             }
-        } catch (Exception ignored) {
-            token = refreshSession(ctx);
         }
-        return token == null ? "" : token;
+        if (needRefresh) {
+            token = refreshSession(ctx);
+            if (token == null || token.isEmpty()) {
+                sp.edit().remove("token").remove("user").remove(AUTH_COOKIES).apply();
+                return "";
+            }
+        }
+        return token;
     }
 
     // 原站登录返回的 JWT 很短命，真正的长效凭证是 auth.novelia.cc 的 SSO Cookie。
@@ -175,7 +186,7 @@ final class ApiClient {
                     token = token.substring(1, token.length() - 1);
                 if (token.isEmpty()) return "";
                 JSONObject info;
-                try { info = jwtPayload(token); } catch (Exception e) { return ""; }
+                try { info = jwtPayload(token); } catch (Exception e) { sp.edit().remove("token").remove("user").apply(); return ""; }
                 String user = info.optString("sub", sp.getString("user", ""));
                 sp.edit().putString("token", token).putString("user", user)
                         .putLong("savedAt", System.currentTimeMillis()).apply();
@@ -240,6 +251,8 @@ final class ApiClient {
             o.put("canR18", days >= 30);
         } catch (Exception e) {
             try {
+                ctx.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE).edit()
+                        .remove("token").remove("user").remove(AUTH_COOKIES).apply();
                 o.put("loggedIn", false);
                 o.put("user", "");
                 o.put("canR18", false);
@@ -340,6 +353,11 @@ final class ApiClient {
                         .putLong("savedAt", System.currentTimeMillis()).apply();
                 if (isWorkerRelayUrl(target)) relayOnly = true;
                 JSONObject result = authInfo(ctx);
+                if (!result.optBoolean("loggedIn", false)) {
+                    ctx.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE).edit()
+                            .remove("token").remove("user").remove(AUTH_COOKIES).apply();
+                    throw new IOException("登录令牌无效或已过期");
+                }
                 result.put("ok", true);
                 return result;
             } catch (IOException e) { last = e; } catch (Exception e) { last = new IOException("登录令牌格式异常"); }
@@ -380,6 +398,11 @@ final class ApiClient {
                 .putString("token", token).putString("user", user)
                 .putLong("savedAt", System.currentTimeMillis()).apply();
         JSONObject result = authInfo(ctx);
+        if (!result.optBoolean("loggedIn", false)) {
+            ctx.getSharedPreferences(AUTH_PREFS, Context.MODE_PRIVATE).edit()
+                    .remove("token").remove("user").remove(AUTH_COOKIES).apply();
+            throw new IOException("注册返回的令牌无效或已过期");
+        }
         result.put("ok", true);
         return result;
     }
@@ -623,12 +646,15 @@ final class ApiClient {
         byte[] buf = new byte[8192];
         int n;
         int total = 0;
-        while ((n = is.read(buf)) != -1) {
-            total += n;
-            if (total > MAX_BODY) throw new IOException("响应过大");
-            out.write(buf, 0, n);
+        try {
+            while ((n = is.read(buf)) != -1) {
+                total += n;
+                if (total > MAX_BODY) throw new IOException("响应过大");
+                out.write(buf, 0, n);
+            }
+        } finally {
+            try { is.close(); } catch (Exception ignored) {}
         }
-        is.close();
         return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 

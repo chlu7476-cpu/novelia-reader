@@ -67,6 +67,17 @@
       catch (e) { clearTimeout(timer); pending.delete(id); reject(new ApiError(0, e.message || '调用失败')); }
     });
   }
+  function invokeLong(method) {
+    const args = Array.prototype.slice.call(arguments, 1);
+    return new Promise((resolve, reject) => {
+      if (!native || typeof native[method] !== 'function') { reject(new ApiError(0, '请在 App 内打开阅读器')); return; }
+      const id = 'rl' + (++seq);
+      const timer = setTimeout(() => { pending.delete(id); reject(new ApiError(0, '操作超时')); }, 300000);
+      pending.set(id, { resolve, reject, timer });
+      try { native[method].apply(native, [id].concat(args)); }
+      catch (e) { clearTimeout(timer); pending.delete(id); reject(new ApiError(0, e.message || '调用失败')); }
+    });
+  }
   async function api(path) { return invoke('api', path); }
   async function apiJson(path) {
     const t = await api(path);
@@ -98,7 +109,13 @@
   let bookmarks = loadJSON('nr.bookmarks', {}) || {};
   let speaking = false;
   let fadeTimer = null;
-  let prefetch = { id: '', data: null };
+  let prefetch = { id: '', data: null, pendingId: '' };
+  let loadSeq = 0;
+  let failedChapter = null;
+  let relayoutTimer = 0;
+  let relayoutRaf = 0;
+  let prefetchEpoch = 0;
+  let prefetchTimer = 0;
   let page = 0;
   let totalPages = 1;
   let pageStep = 0;
@@ -233,6 +250,7 @@
 
   async function loadChapter(id, idx, isInitial) {
     if (!id) { toast('没有下一章了'); return; }
+    const seq = ++loadSeq;
     loading = true;
     showLoading();
     try {
@@ -247,7 +265,7 @@
       }
       if (!ch && prefetch.data && prefetch.id === id) {
         ch = prefetch.data;
-        prefetch = { id: '', data: null };
+        prefetch = { id: '', data: null, pendingId: '' };
       }
       if (!ch && idx >= 0) {
         const raw = sync(() => native.localChapter(key, idx), '');
@@ -258,12 +276,14 @@
       if (!ch) {
         ch = await apiJson('novel/' + enc(provider) + '/' + enc(novel) + '/chapter/' + enc(id));
       }
+      if (seq !== loadSeq) return;
       chapter = ch;
       chapterId = id;
       index = idx >= 0 ? idx : chapIndexById(id);
       offline = local;
       engine = pickEngine(ch);
       loading = false;
+      failedChapter = null;
       stopSpeaking();
       clearTimeout(saveTimer);
       pendingRestore = isInitial ? restorePercent : 0;
@@ -271,10 +291,14 @@
       render();
       markChapterRead();
       updateUrl();
-      setTimeout(prefetchNext, 500);
+      prefetchEpoch++;
+      clearTimeout(prefetchTimer);
+      prefetchTimer = setTimeout(prefetchNext, 450);
     } catch (e) {
+      if (seq !== loadSeq) return;
       loading = false;
-      showError(offline ? '这一章没有缓存' : '章节加载失败', e.message || '请检查网络后重试。');
+      failedChapter = { id: id, idx: idx };
+      showError(local ? '这一章没有缓存' : '章节加载失败', e.message || '请检查网络后重试。');
     }
   }
 
@@ -478,13 +502,22 @@
     const pct = currentPercent();
     applyStyle();
     applyLayoutClasses();
-    requestAnimationFrame(() => layoutPages(pct));
+    cancelAnimationFrame(relayoutRaf);
+    relayoutRaf = requestAnimationFrame(() => { relayoutRaf = 0; layoutPages(pct); });
   }
 
+  function scheduleRelayout() {
+    clearTimeout(relayoutTimer);
+    relayoutTimer = setTimeout(() => { relayoutTimer = 0; relayout(); }, 110);
+  }
   function attachImageRelayout() {
     const imgs = document.querySelectorAll('#reader-pages img');
     for (let i = 0; i < imgs.length; i++) {
-      if (!imgs[i].complete) imgs[i].addEventListener('load', relayout, { once: true });
+      const im = imgs[i];
+      if (im.complete || im.dataset.nrReload === '1') continue;
+      im.dataset.nrReload = '1';
+      im.addEventListener('load', scheduleRelayout, { once: true });
+      im.addEventListener('error', scheduleRelayout, { once: true });
     }
   }
 
@@ -625,15 +658,29 @@
   }
 
   function prefetchNext() {
-    if (isWenku || isLocal) return;
-    const next = chapter && chapter.nextId;
-    if (!next || loading) return;
-    const idx = chapIndexById(next);
-    if (idx < 0) return;
-    if (sync(() => native.localChapter(key, idx), '')) return;
+    if (isWenku || isLocal || !chapter) return;
+    let next = chapter.nextId;
+    let idx = next ? chapIndexById(next) : -1;
+    if (!next && index >= 0 && index < toc.length - 1) {
+      for (let k = index + 1; k < toc.length; k++) {
+        if (toc[k] && toc[k].chapterId) { next = toc[k].chapterId; idx = k; break; }
+      }
+    }
+    if (!next || next === chapterId) return;
+    if (prefetch.id === next && prefetch.data) return;
+    if (prefetch.pendingId === next) return;
+    if (idx >= 0 && sync(() => native.localChapter(key, idx), '')) return;
+    const epoch = prefetchEpoch;
+    prefetch.pendingId = next;
     api('novel/' + enc(provider) + '/' + enc(novel) + '/chapter/' + enc(next))
-      .then(body => { try { prefetch = { id: next, data: JSON.parse(body) }; } catch (e) {} })
-      .catch(() => {});
+      .then(body => {
+        if (prefetch.pendingId === next) prefetch.pendingId = '';
+        if (epoch !== prefetchEpoch || !chapter || chapter.id === next) return;
+        let data = null; try { data = JSON.parse(body); } catch (e) {}
+        if (!data || typeof data !== 'object') return;
+        prefetch = { id: next, data: data, pendingId: '' };
+      })
+      .catch(() => { if (prefetch.pendingId === next) prefetch.pendingId = ''; });
   }
 
   /* ---------------- navigation ---------------- */
@@ -844,10 +891,10 @@
     closeSheet();
     toast('正在生成 ' + (format === 'epub' ? 'EPUB' : 'TXT') + '…');
     try {
-      await invoke('exportBook', provider, novel, format);
+      await invokeLong('exportBook', provider, novel, format);
       toast('已导出');
     } catch (e) {
-      toast(e.message || '导出失败');
+      if (e.message !== '已取消') toast(e.message || '导出失败');
     }
   }
   function settingsSheetHtml() {
@@ -1062,11 +1109,16 @@
       case 'settings': openSettings(); break;
       case 'prev': prevPage(); break;
       case 'next': nextPage(); break;
-      case 'retry': init(); break;
+      case 'retry': {
+        const f = failedChapter;
+        if (f && f.id) loadChapter(f.id, f.idx < 0 ? chapIndexById(f.id) : f.idx, false);
+        else init();
+        break;
+      }
       case 'close-sheet': closeSheet(); break;
       case 'toc-more': tocLimit += 500; { const r = $('#toc-rows'); if (r) r.innerHTML = tocRows(); } break;
       case 'export-book':
-        if (isWenku || isLocal) { toast('文库缓存暂不支持导出'); break; }
+        if (isWenku) { toast('文库缓存暂不支持导出'); break; }
         showExportSheet();
         break;
       case 'export-format':

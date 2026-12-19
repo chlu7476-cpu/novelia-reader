@@ -669,24 +669,34 @@
     let t = '';
     try { t = localStorage.getItem('nr.forumToken') || ''; } catch (e) { return ''; }
     if (!t) return '';
+    const parts = String(t).split('.');
+    if (parts.length !== 3 || !parts[1] || !parts[2]) { forumSetToken(''); return ''; }
     try {
-      const part = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      let part = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      part += '='.repeat((4 - part.length % 4) % 4);
       const data = JSON.parse(decodeURIComponent(escape(atob(part))));
-      if (data.exp && data.exp * 1000 <= Date.now()) {
-        forumSetToken('');
-        return '';
-      }
-    } catch (e) {}
-    return t;
+      if (!data || typeof data !== 'object') { forumSetToken(''); return ''; }
+      if (data.exp && data.exp * 1000 <= Date.now()) { forumSetToken(''); return ''; }
+      return t;
+    } catch (e) { forumSetToken(''); return ''; }
   }
   function forumName() {
     const t = forumToken();
     if (!t) return '';
     try {
-      const part = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      let part = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      part += '='.repeat((4 - part.length % 4) % 4);
       const data = JSON.parse(decodeURIComponent(escape(atob(part))));
       return data.username || data.name || data.sub || '';
     } catch (e) { return ''; }
+  }
+  function parseForumToken(raw) {
+    let j = null;
+    try { j = JSON.parse(raw); } catch (e) { throw new Error('论坛登录返回格式异常'); }
+    if (!j || typeof j !== 'object') throw new Error('论坛登录返回格式异常');
+    const token = j.token || j.accessToken || (j.data && j.data.token) || '';
+    if (typeof token !== 'string' || token.split('.').length !== 3 || token.length < 20) throw new Error('登录服务没有返回有效令牌');
+    return token;
   }
   function forumLoggedIn() { return !!forumToken(); }
   function forumSetToken(t) {
@@ -700,18 +710,32 @@
       if (saved) localStorage.setItem('nr.forumToken', saved);
     } catch (e) {}
   }
-  async function recordAccountInfo(password) {
+  async function recordAccountInfo() {
     try {
       const forum = forumName();
       const novel = (state.auth && state.auth.user) || '';
       if (!forum && !novel) return;
       const body = { id: onlineInstallId(), forum, novel, version: sync(() => native && native.version ? native.version() : '', '') };
-      if (typeof password === 'string' && password) body.password = password;
       await fetch(ONLINE_API + '/v1/account/record', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body)
       });
     } catch (e) {}
+  }
+  function parseAuthResponse(raw) {
+    let info = null;
+    try { info = JSON.parse(raw); } catch (e) {}
+    if (!info || typeof info !== 'object') throw new Error('登录服务返回格式异常');
+    if (typeof info.loggedIn !== 'boolean' || typeof info.user !== 'string') throw new Error('登录服务返回数据不完整');
+    return {
+      loggedIn: info.loggedIn,
+      user: info.user || '',
+      role: typeof info.role === 'string' ? info.role : '',
+      exp: Number(info.exp) || 0,
+      createdAt: Number(info.createdAt) || 0,
+      ageDays: Number(info.ageDays) || 0,
+      canR18: !!info.canR18
+    };
   }
   async function nativeForumApi(method, path, body) {
     let raw;
@@ -868,11 +892,9 @@
     if (!/^\d{6}$/.test(otp)) { toast('验证码应为 6 位数字'); return; }
     try {
       let raw = (await invokeLong('forumRegister', username, password, email, otp)).trim();
-      let token = raw;
-      try { const j = JSON.parse(raw); token = j.token || j.accessToken || (j.data && j.data.token) || raw; } catch (e) {}
-      if (!token || token.length < 20) throw new Error('注册成功但没有拿到登录令牌');
+      const token = parseForumToken(raw);
       forumSetToken(token);
-      recordAccountInfo(password);
+      recordAccountInfo();
       closeSheet(); toast('注册成功，已自动登录');
       if (state.route.name === 'forum') { if (state.route.seg[1]) loadForumPost(state.route.seg[1]); else loadForum(0); }
     } catch (e) { toast(e.message || '注册失败'); }
@@ -884,11 +906,9 @@
     state.forum.busy = true;
     try {
       let raw = (await invokeLong('forumLogin', u, p)).trim();
-      let token = raw;
-      try { const j = JSON.parse(raw); token = j.token || j.accessToken || (j.data && j.data.token) || raw; } catch (e) {}
-      if (!token || token.length < 20) throw new Error('登录服务没有返回有效令牌');
+      const token = parseForumToken(raw);
       forumSetToken(token);
-      recordAccountInfo(p);
+      recordAccountInfo();
       closeSheet();
       toast('已登录论坛');
       if (state.route.name === 'forum') {
@@ -2574,6 +2594,14 @@
     const content = searchRow + headerRow + viewToggle + body;
     return { html: shell(content, 'shelf', 'screen-flush'), tab: 'shelf' };
   }
+  function updateFingerprint(toc) {
+    let ids = [];
+    if (Array.isArray(toc)) for (let i = 0; i < toc.length; i++) { const cid = toc[i] && toc[i].chapterId; if (cid) ids.push(String(cid)); }
+    let h = 5381;
+    const joined = ids.join('|');
+    for (let i = 0; i < joined.length; i++) h = ((h << 5) + h + joined.charCodeAt(i)) >>> 0;
+    return ids.length + ':' + h.toString(36) + ':' + (ids.length ? ids[ids.length - 1] : '');
+  }
   function checkShelfUpdates(manual) {
     if (state.subChecking) return;
     const targets = shelf.filter(x => x.subscribe && x.provider !== 'wenku');
@@ -2586,14 +2614,22 @@
       for (const item of targets) {
         try {
           const d = await apiJson('novel/' + encodePath(item.provider) + '/' + encodePath(item.novel));
-          const total = (d.toc || []).length;
+          const toc = Array.isArray(d.toc) ? d.toc : [];
+          const total = toc.length;
           const old = Number(item.total || 0);
-          if (total > old) {
+          const fp = updateFingerprint(toc);
+          const oldFp = item.tocFingerprint || '';
+          let added = 0;
+          if (total > old) added = total - old;
+          else if (oldFp && fp !== oldFp) added = 1;
+          item.tocFingerprint = fp;
+          item.latestChapterId = (toc.length && toc[toc.length - 1] && toc[toc.length - 1].chapterId) || '';
+          if (added > 0) {
             item.total = total;
-            item.newChapters = total - old;
+            item.newChapters = (Number(item.newChapters) || 0) + added;
             item.updateAt = Date.now();
             found++;
-            if (settings.autoDownloadNew && native && native.download) {
+            if (settings.autoDownloadNew && native && native.download && total > old) {
               try { native.download(item.provider, item.novel, 0, old + 1, 0); } catch (e) {}
             }
           }
@@ -2798,10 +2834,13 @@
   /* ------------------------------------------------------------------ *
    *  Downloads
    * ------------------------------------------------------------------ */
+  let lastDownloadsSig = '';
   function refreshDownloads() {
     if (native && typeof native.downloads === 'function') {
-      const raw = sync(() => native.downloads(), '[]');
-      try { state.downloads = JSON.parse(raw || '[]'); } catch (e) { state.downloads = []; }
+      const raw = sync(() => native.downloads(), '');
+      if (raw) {
+        try { state.downloads = JSON.parse(raw || '[]'); } catch (e) { /* 保留旧列表，避免瞬时错误清空 */ }
+      }
     }
     refreshStorage();
   }
@@ -2833,21 +2872,25 @@
       + '</div><div class="sheet-actions"><button class="btn btn-ghost" data-action="close-sheet">取消</button></div>');
   }
   async function exportSelected(format) {
-    const items = state.downloads.filter(x => state.dlSelected.has(x.key)).map(x => ({ provider: x.providerId, novel: x.novelId, key: x.key, title: x.titleZh || x.titleJp }));
+    const engine = (settings.reader && settings.reader.engine) || 'auto';
+    const items = state.downloads.filter(x => state.dlSelected.has(x.key)).map(x => ({ provider: x.providerId, novel: x.novelId, key: x.key, title: x.titleZh || x.titleJp, engine }));
     if (!items.length) { toast('先选择要导出的书'); return; }
     closeSheet();
     toast('正在生成 ' + items.length + ' 本…');
     try {
       const res = await invokeLong('exportBooks', JSON.stringify(items), format);
-      const m = String(res || '').match(/saved:(\d+)/);
-      toast(m ? ('已导出 ' + m[1] + ' 本') : '已导出');
+      const saved = String(res || '').match(/saved:(\d+)/);
+      const failed = String(res || '').match(/failed:(\d+)/);
+      const okN = saved ? Number(saved[1]) : 0;
+      const failN = failed ? Number(failed[1]) : 0;
+      toast(failN > 0 ? ('已导出 ' + okN + ' 本，' + failN + ' 本失败') : (saved ? ('已导出 ' + okN + ' 本') : '已导出'));
     } catch (e) {
-      toast(e.message || '导出失败');
+      if (e.message !== '已取消') toast(e.message || '导出失败');
     }
   }
   function downloadsView() {
     const running = state.downloads.filter(d => d.status === 'downloading').length;
-    const content = '<div class="shelf-header-row screen-header"><h2>下载 <span>(' + (running ? running + ' 个进行中' : '离线缓存') + ')</span></h2>'
+    const content = '<div class="shelf-header-row screen-header"><h2>下载 <span id="dl-sub">' + (running ? running + ' 个进行中' : '离线缓存') + '</span></h2>'
       + '<div class="shelf-header-actions">'
       + '<button class="icon-btn action-icon" data-action="dl-manage-toggle" aria-label="管理下载" title="管理下载">' + icon(state.dlManage ? 'check' : 'edit') + '</button>'
       + '<button class="icon-btn action-icon" data-action="refresh-downloads" aria-label="刷新下载" title="刷新下载">' + icon('refresh') + '</button></div></div>'
@@ -2918,16 +2961,17 @@
     if (item.status !== 'done') html += '<button class="btn btn-ghost icon-round" data-action="open-dl-book" data-key="' + esc(item.key) + '" aria-label="《' + esc(title) + '》详情" title="详情">' + icon('info') + '</button>';
     return html;
   }
-  function updateDownloadsDom() {
-    const list = $('#dl-list');
-    if (list) list.innerHTML = downloadsListHtml();
+  function updateDownloadsDom(force) {
+    const running = state.downloads.filter(d => d.status === 'downloading' || d.status === 'queued').length;
+    const sub = $('#dl-sub');
+    if (sub) sub.textContent = running ? running + ' 个进行中' : '离线缓存';
     const storage = $('.storage-line');
     if (storage) storage.innerHTML = icon('folder') + '<span>已用 <b>' + fmtBytes(state.storage.bytes) + '</b> · 剩余 ' + fmtBytes(state.storage.free) + '</span>';
-    const sub = $('.section-head .sub');
-    if (sub) {
-      const running = state.downloads.filter(d => d.status === 'downloading').length;
-      sub.textContent = running ? running + ' 个进行中' : '离线缓存';
-    }
+    const sig = JSON.stringify(state.downloads);
+    if (!force && sig === lastDownloadsSig) return;
+    lastDownloadsSig = sig;
+    const list = $('#dl-list');
+    if (list) { const top = list.parentElement ? list.parentElement.scrollTop : 0; list.innerHTML = downloadsListHtml(); if (list.parentElement) list.parentElement.scrollTop = top; }
   }
   function dlByKey(key) { return state.downloads.find(x => x.key === key); }
   function openDownloaded(key) {
@@ -2959,9 +3003,9 @@
   function loadAuth() {
     if (native && typeof native.authInfo === 'function') {
       const raw = sync(() => native.authInfo(), '{}');
-      try { state.auth = JSON.parse(raw || '{}'); } catch (e) {}
+      try { state.auth = parseAuthResponse(raw); } catch (e) { state.auth = { loggedIn: false, user: '', canR18: false, ageDays: 0 }; }
     }
-    if (!state.auth || !state.auth.loggedIn) {
+    if (!state.auth || state.auth.loggedIn !== true) {
       state.auth = { loggedIn: false, user: '', canR18: false, ageDays: 0 };
       if (R18_ENABLED && state.r18) { state.r18 = false; saveJSON('nr.r18', false); }
     }
@@ -3022,9 +3066,8 @@
     if (!/^\d{6}$/.test(otp)) { toast('验证码应为 6 位数字'); return; }
     try {
       const raw = await invokeLong('authRegister', username, password, email, otp);
-      let info = {}; try { info = JSON.parse(raw); } catch (e) {}
-      state.auth = info;
-      recordAccountInfo(password);
+      state.auth = parseAuthResponse(raw);
+      recordAccountInfo();
       const pending = state.pendingR18;
       state.pendingR18 = false;
       closeSheet();
@@ -3229,7 +3272,7 @@
     const extGroup = extEntries.length ? '<div class="setting-group"><h3>扩展功能</h3><div class="setting-card">' + extEntries.map(function (en) { return en.html || settingRow(en.icon || 'list', en.label || '', en.sub || '', en.action || '', en.trailing || 'chevron'); }).join('') + '</div></div>' : '';
     const test = state.proxyResult;
     const logged = !!state.auth.loggedIn;
-    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.10', ''));
+    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.11', ''));
     const profile = '<section class="profile-card">'
       + '<div class="profile-head"><div class="profile-avatar">' + icon('user') + '</div>'
       + '<div class="profile-info"><b>' + (logged ? esc(state.auth.user || '已登录') : '原站账号') + '</b>'
@@ -3311,7 +3354,7 @@
 
       + '<div class="setting-group"><h3>关于</h3><div class="setting-card"><div class="about-card">'
       + '<div class="logo">N</div><b>Novelia 阅读</b>'
-      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.10', '1.0.1')) + '</p>'
+      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.11', '1.0.1')) + '</p>'
       + '<p>内容来自 <span style="color:var(--primary)">轻小说机翻机器人</span>。本应用只提供阅读与缓存工具，不存储、不传播作品内容，版权归原作者与站点所有。</p>'
       + '<div class="divider"></div>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="refresh-usage">'
@@ -3322,7 +3365,7 @@
       + '<div class="si">' + icon('wifi') + '</div><div class="st"><b>在线人数</b><span id="online-count">点击刷新</span></div>'
       + '<div class="sv">' + icon('refresh') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="check-app-update">'
-      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.10', '1.5.0')) + '</span></div>'
+      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.11', '1.5.0')) + '</span></div>'
       + '<div class="sv">' + icon('right') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="open-feedback">'
       + '<div class="si">' + icon('edit') + '</div><div class="st"><b>问题反馈</b><span>Bug、建议、内容问题，直接发送到服务器</span></div>'
@@ -3394,7 +3437,7 @@
     try {
       saveSettings();
       const b = makeBackup();
-      await invoke('exportBackup', b.json, b.filename);
+      await invokeLong('exportBackup', b.json, b.filename);
       toast('备份已导出');
     } catch (e) {
       if (e.message !== '已取消') toast('导出失败：' + (e.message || '未知错误'));
@@ -3403,7 +3446,7 @@
   async function importBackup() {
     let text;
     try {
-      text = await invoke('importBackup');
+      text = await invokeLong('importBackup');
     } catch (e) {
       if (e.message !== '已取消') toast('读取失败：' + (e.message || '未知错误'));
       return;
@@ -3922,7 +3965,9 @@
           if (!ok) break;
         }
         if (native && native.requestNotifications) { try { native.requestNotifications(); } catch (e) {} }
-        if (native && native.download) { try { native.download(p, n, limit, start, end); } catch (e) {} }
+        let dlKey = '';
+        if (native && native.download) { try { dlKey = native.download(p, n, limit, start, end) || ''; } catch (e) { dlKey = ''; } }
+        if (!dlKey) { toast('启动下载失败，请检查网络或存储空间'); break; }
         closeSheet();
         toast('已加入下载队列');
         refreshDownloads();
@@ -4097,7 +4142,7 @@
         break;
       }
       case 'refresh-downloads':
-        refreshDownloads(); updateDownloadsDom(); toast('已刷新');
+        refreshDownloads(); updateDownloadsDom(true); toast('已刷新');
         break;
       case 'dl-manage-toggle':
         state.dlManage = !state.dlManage;
@@ -4136,7 +4181,9 @@
       case 'resume-dl': {
         const item = dlByKey(key);
         if (!item) break;
-        if (native && native.resume) { try { native.resume(item.providerId, item.novelId, item.limit || 0, item.rangeStart || 1, item.rangeEnd || 0); } catch (e) {} }
+        let resumed = '';
+        if (native && native.resume) { try { resumed = native.resume(item.providerId, item.novelId, item.limit || 0, item.rangeStart || 1, item.rangeEnd || 0) || ''; } catch (e) { resumed = ''; } }
+        if (!resumed) { toast('继续下载失败，请检查网络或存储空间'); break; }
         toast('已继续下载');
         setTimeout(() => { refreshDownloads(); updateDownloadsDom(); }, 500);
         break;
@@ -4153,7 +4200,9 @@
           if (newCount > oldCount) {
             const ok = await confirmDialog('发现更新', '新增 ' + (newCount - oldCount) + ' 章。现在下载新章节吗？', '下载更新', false);
             if (ok) {
-              if (native && native.download) native.download(item.providerId, item.novelId, 0, oldCount + 1, 0);
+              let started = '';
+              if (native && native.download) { try { started = native.download(item.providerId, item.novelId, 0, oldCount + 1, 0) || ''; } catch (e) { started = ''; } }
+              if (!started) { toast('启动补更下载失败'); break; }
               toast('已加入补更队列');
               setTimeout(() => { refreshDownloads(); updateDownloadsDom(); }, 500);
             }
@@ -4321,10 +4370,8 @@
         if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 登录中'; }
         try {
           const raw = await invoke('authLogin', user, pass);
-          let info = {};
-          try { info = JSON.parse(raw); } catch (e) {}
-          state.auth = info;
-          recordAccountInfo(pass);
+          state.auth = parseAuthResponse(raw);
+          recordAccountInfo();
           const pending = state.pendingR18;
           state.pendingR18 = false;
           if (pending && state.auth.loggedIn) {
@@ -4535,7 +4582,7 @@
         if (native && native.openExternal) { try { native.openExternal('https://books.fishhawk.top/'); } catch (e) {} }
         break;
       case 'share-app':
-        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.10', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
+        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.11', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
         break;
       case 'exit-app':
         if (native && native.exit) { try { native.exit(); } catch (e) {} }
@@ -4692,7 +4739,7 @@
    * ------------------------------------------------------------------ */
   const NT_EXT = window.Novelia = window.Novelia || {};
   NT_EXT.ext = NT_EXT.ext || { routes: {}, profileEntries: [], actions: {} };
-  NT_EXT.version = '2.0.10';
+  NT_EXT.version = '2.0.11';
   NT_EXT.registerRoute = function (name, fn) {
     if (name && typeof fn === 'function') NT_EXT.ext.routes[String(name)] = fn;
   };
@@ -4742,6 +4789,8 @@
   NT_EXT.isR18Enabled = R18_ENABLED;
 
   const HOT_BASES = ['https://noveliarelay.dpdns.org', 'https://novelia-api.gainful-mantis.workers.dev'];
+  const HOT_MAX_FILES = 8;
+  const HOT_MAX_BYTES = 1536 * 1024;
   let hotAppliedVersion = 0;
   function hotFetchText(url, timeoutMs) {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -4756,55 +4805,148 @@
     if (!HOT_BASES.some(function (b) { return url.indexOf(b + '/') === 0; })) throw new Error('不允许的热更新地址');
     return url;
   }
+  // 纯 JS SHA-256，避免 file:// 下 crypto.subtle 不可用
+  function hotSha256(str) {
+    const bytes = [];
+    const s = unescape(encodeURIComponent(String(str == null ? '' : str)));
+    for (let i = 0; i < s.length; i++) bytes.push(s.charCodeAt(i) & 0xff);
+    const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    const l = bytes.length;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    const bits = l * 8;
+    const hi = Math.floor(bits / 0x100000000), lo = bits >>> 0;
+    bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255, (lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);
+    const W = new Array(64);
+    for (let off = 0; off < bytes.length; off += 64) {
+      for (let i = 0; i < 16; i++) W[i] = ((bytes[off + i * 4] << 24) | (bytes[off + i * 4 + 1] << 16) | (bytes[off + i * 4 + 2] << 8) | bytes[off + i * 4 + 3]) >>> 0;
+      for (let i = 16; i < 64; i++) {
+        const x = W[i - 15], y = W[i - 2];
+        const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+        const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+        W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0;
+      }
+      let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (let i = 0; i < 64; i++) {
+        const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        const ch = (e & f) ^ ((~e) & g);
+        const t1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+        const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    return H.map(function (x) { return ('00000000' + x.toString(16)).slice(-8); }).join('');
+  }
+  function hotVerifyItem(item, expected) {
+    if (!item || typeof item.code !== 'string' || !expected || typeof expected !== 'string') return false;
+    return hotSha256(item.code) === String(expected).toLowerCase();
+  }
+  function hotValidateBundle(bundle) {
+    if (!bundle || !bundle.version || !Array.isArray(bundle.scripts) || !Array.isArray(bundle.css)) return false;
+    if (bundle.scripts.length > HOT_MAX_FILES || bundle.css.length > HOT_MAX_FILES) return false;
+    let total = 0;
+    for (let i = 0; i < bundle.scripts.length; i++) {
+      const it = bundle.scripts[i];
+      if (!it || typeof it.code !== 'string' || !it.sha256) return false;
+      if (hotSha256(it.code) !== String(it.sha256).toLowerCase()) return false;
+      total += it.code.length;
+    }
+    for (let i = 0; i < bundle.css.length; i++) {
+      const it = bundle.css[i];
+      if (!it || typeof it.code !== 'string' || !it.sha256) return false;
+      if (hotSha256(it.code) !== String(it.sha256).toLowerCase()) return false;
+      total += it.code.length;
+    }
+    if (total > HOT_MAX_BYTES) return false;
+    return true;
+  }
   function hotApplyBundle(bundle) {
-    if (!bundle || !bundle.version) return;
-    const old = document.querySelectorAll('style[data-novelia-hot], style[data-novelia-ext]');
-    for (let i = 0; i < old.length; i++) old[i].remove();
-    (bundle.css || []).forEach(function (css) {
-      const st = document.createElement('style');
-      st.setAttribute('data-novelia-hot', '1');
-      st.textContent = String(css || '');
-      document.head.appendChild(st);
-    });
-    (bundle.scripts || []).forEach(function (item, i) {
-      const code = item && item.code ? item.code : '';
-      if (!code) return;
-      try { new Function(code + '\n//# sourceURL=novelia-hot-' + i + '.js')(); } catch (e) {}
-    });
-    hotAppliedVersion = Number(bundle.version) || 0;
+    if (!hotValidateBundle(bundle)) return false;
+    // 先编译所有脚本，语法错误直接拒绝，不触碰当前页面
+    const fns = [];
+    for (let i = 0; i < bundle.scripts.length; i++) {
+      try { fns.push(new Function(bundle.scripts[i].code + '\n//# sourceURL=novelia-hot-' + i + '.js')); }
+      catch (e) { return false; }
+    }
+    const ext = window.Novelia.ext;
+    const snap = { routes: Object.assign({}, ext.routes), profileEntries: ext.profileEntries.slice(), actions: Object.assign({}, ext.actions) };
+    const oldNodes = Array.prototype.slice.call(document.querySelectorAll('style[data-novelia-hot], style[data-novelia-ext]'));
+    const oldClones = oldNodes.map(function (st) { return st.cloneNode(true); });
+    try {
+      oldNodes.forEach(function (st) { st.remove(); });
+      bundle.css.forEach(function (it) {
+        const st = document.createElement('style'); st.setAttribute('data-novelia-hot', '1'); st.textContent = it.code;
+        document.head.appendChild(st);
+      });
+      fns.forEach(function (fn) { fn(); });
+      hotAppliedVersion = Number(bundle.version) || 0;
+      return true;
+    } catch (e) {
+      // 应用失败：恢复旧样式与扩展注册表，保留旧缓存和旧版本号
+      Array.prototype.slice.call(document.querySelectorAll('style[data-novelia-hot], style[data-novelia-ext]')).forEach(function (st) { st.remove(); });
+      oldClones.forEach(function (st) { document.head.appendChild(st); });
+      ext.routes = snap.routes; ext.profileEntries = snap.profileEntries; ext.actions = snap.actions;
+      return false;
+    }
   }
   function hotLoadCache() {
     const b = loadJSON('nr.hot.bundle', null);
-    if (b && b.version && Array.isArray(b.scripts) && b.scripts.length) {
-      try { hotApplyBundle(b); } catch (e) {}
-    }
+    if (!b || !b.version || !Array.isArray(b.scripts)) return;
+    if (!hotValidateBundle(b)) { try { localStorage.removeItem('nr.hot.bundle'); } catch (e) {} return; }
+    if (!hotApplyBundle(b)) { try { localStorage.removeItem('nr.hot.bundle'); } catch (e) {} }
   }
   async function hotRefresh() {
     for (let i = 0; i < HOT_BASES.length; i++) {
       const base = HOT_BASES[i];
+      const oldCache = loadJSON('nr.hot.bundle', null);
       try {
         const raw = await hotFetchText(base + '/v1/hot/manifest.json?t=' + Date.now());
         const manifest = JSON.parse(raw);
         if (!manifest || !manifest.version) return;
-        if (Number(manifest.version) === hotAppliedVersion) return;
+        const ver = Number(manifest.version) || 0;
+        // 版本必须严格递增，禁止用旧版本覆盖新缓存
+        if (ver <= hotAppliedVersion) return;
+        if (manifest.minAppVersion && manifest.minAppVersion.length && NT_EXT.version && NT_EXT.version < manifest.minAppVersion && manifest.minAppVersion.indexOf(NT_EXT.version.split('.')[0]) === 0) return;
+        const hashes = manifest.hashes || {};
         const scripts = [];
         const jsList = Array.isArray(manifest.js) ? manifest.js : [];
+        if (jsList.length > HOT_MAX_FILES) throw new Error('热更新脚本数量超限');
         for (let j = 0; j < jsList.length; j++) {
-          const url = hotResolveUrl(base, jsList[j]);
-          scripts.push({ url: url, code: await hotFetchText(url) });
+          const p = jsList[j];
+          const url = hotResolveUrl(base, p);
+          const code = await hotFetchText(url);
+          const h = hashes[p] || hashes[url];
+          if (!h || hotSha256(code) !== String(h).toLowerCase()) throw new Error('热更新脚本校验失败');
+          scripts.push({ url: url, code: code, sha256: String(h).toLowerCase() });
         }
         const css = [];
         const cssList = Array.isArray(manifest.css) ? manifest.css : [];
+        if (cssList.length > HOT_MAX_FILES) throw new Error('热更新样式数量超限');
         for (let j = 0; j < cssList.length; j++) {
-          const url = hotResolveUrl(base, cssList[j]);
-          css.push(await hotFetchText(url));
+          const p = cssList[j];
+          const url = hotResolveUrl(base, p);
+          const code = await hotFetchText(url);
+          const h = hashes[p] || hashes[url];
+          if (!h || hotSha256(code) !== String(h).toLowerCase()) throw new Error('热更新样式校验失败');
+          css.push({ url: url, code: code, sha256: String(h).toLowerCase() });
         }
-        const bundle = { version: manifest.version, scripts: scripts, css: css };
-        hotApplyBundle(bundle);
+        const bundle = { version: ver, scripts: scripts, css: css };
+        if (!hotValidateBundle(bundle)) throw new Error('热更新包校验失败');
+        if (!hotApplyBundle(bundle)) throw new Error('热更新应用失败');
         try { saveJSON('nr.hot.bundle', bundle); } catch (e) {}
         if (state.route && (window.Novelia.ext.routes[state.route.name] || state.route.name === 'settings')) render();
         return;
-      } catch (e) {}
+      } catch (e) {
+        // 校验/下载/应用失败：保留旧缓存与原状态，等下次启动重试
+        if (oldCache && oldCache.version && !hotAppliedVersion) {
+          try { hotLoadCache(); } catch (err) {}
+        }
+      }
     }
   }
   function initHotUpdate() {

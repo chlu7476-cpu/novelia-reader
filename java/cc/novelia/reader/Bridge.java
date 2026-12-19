@@ -41,6 +41,16 @@ final class Bridge {
         resolve(id, status, body);
     }
 
+    /** Only packaged app pages may call sensitive native methods. */
+    private boolean denyUntrusted(String id) {
+        try {
+            String u = webView == null ? null : webView.getUrl();
+            if (u != null && u.startsWith("file:///android_asset/www/") && !u.contains("..")) return false;
+        } catch (Exception ignored) {}
+        if (id != null) resolve(id, 403, "页面来源不可信");
+        return true;
+    }
+
     private void resolve(String id, int status, String body) {
         final String js = "window.NativeBridge&&window.NativeBridge.resolve("
                 + JSONObject.quote(id) + "," + status + "," + JSONObject.quote(body == null ? "" : body) + ");";
@@ -53,6 +63,7 @@ final class Bridge {
 
     @JavascriptInterface
     public void api(String id, String path) {
+        if (denyUntrusted(id)) return;
         if (path == null) { resolve(id, 0, "参数错误"); return; }
         if (!(path.startsWith("novel") || path.startsWith("wenku"))) {
             resolve(id, 0, "不允许的接口");
@@ -110,6 +121,7 @@ final class Bridge {
 
     @JavascriptInterface
     public void forum(String id, String path) {
+        if (denyUntrusted(id)) return;
         if (path == null || !path.startsWith("external/comment/novel/")) {
             resolve(id, 0, "不允许的接口");
             return;
@@ -164,6 +176,7 @@ final class Bridge {
 
     @JavascriptInterface
     public void forumRequest(String id, String method, String path, String body, String token) {
+        if (denyUntrusted(id)) return;
         new Thread(() -> {
             try {
                 String raw = ForumClient.request(activity, method, path, body, token);
@@ -194,6 +207,7 @@ final class Bridge {
 
     @JavascriptInterface
     public void forumRegister(String id, String username, String password, String email, String otp) {
+        if (denyUntrusted(id)) return;
         new Thread(() -> {
             try { deliver(id, 200, ForumClient.register(activity, username, password, email, otp)); }
             catch (Exception e) { deliver(id, 0, e.getMessage() == null ? "注册失败" : e.getMessage()); }
@@ -210,6 +224,7 @@ final class Bridge {
 
     @JavascriptInterface
     public void authRegister(String id, String username, String password, String email, String otp) {
+        if (denyUntrusted(id)) return;
         pool.execute(() -> {
             try { deliver(id, 200, ApiClient.register(activity, username, password, email, otp).toString()); }
             catch (Exception e) { deliver(id, 0, e.getMessage() == null ? "注册失败" : e.getMessage()); }
@@ -218,6 +233,7 @@ final class Bridge {
 
     @JavascriptInterface
     public void forumLogin(String id, String username, String password) {
+        if (denyUntrusted(id)) return;
         new Thread(() -> {
             try {
                 deliver(id, 200, ForumClient.login(activity, username, password));
@@ -229,24 +245,38 @@ final class Bridge {
 
     @JavascriptInterface
     public void importLocalBook(String id) {
+        if (denyUntrusted(id)) return;
         activity.startImportLocalBook(id);
     }
 
     @JavascriptInterface
     public void exportBooks(String id, String itemsJson, String format) {
+        if (denyUntrusted(id)) return;
         pool.execute(() -> {
             try {
                 org.json.JSONArray arr = new org.json.JSONArray(itemsJson == null ? "[]" : itemsJson);
+                BookExporter.cleanup(activity);
                 java.util.ArrayList<File> files = new java.util.ArrayList<>();
+                int failed = 0;
+                String firstErr = "";
                 for (int i = 0; i < arr.length(); i++) {
                     org.json.JSONObject o = arr.optJSONObject(i);
                     if (o == null) continue;
                     try {
-                        files.add(BookExporter.build(activity, o.optString("provider"), o.optString("novel"), format));
-                    } catch (Exception ignored) {}
+                        files.add(BookExporter.buildFor(activity, o.optString("provider"), o.optString("novel"),
+                                o.optString("key"), format, o.optString("engine")));
+                    } catch (Exception e) {
+                        failed++;
+                        if (firstErr.isEmpty()) firstErr = e.getMessage() == null ? "导出失败" : e.getMessage();
+                    }
                 }
-                if (files.isEmpty()) throw new Exception("所选书籍还没有下载章节");
-                activity.startExportFolder(id, files);
+                if (files.isEmpty()) throw new Exception(firstErr.isEmpty() ? "所选书籍还没有下载章节" : firstErr);
+                final java.util.ArrayList<File> outFiles = files;
+                final int preFailed = failed;
+                main.post(() -> {
+                    try { activity.startExportFolder(id, outFiles, preFailed); }
+                    catch (Exception e) { resolve(id, 0, e.getMessage() == null ? "无法打开文件夹选择器" : e.getMessage()); }
+                });
             } catch (Exception e) {
                 resolve(id, 0, e.getMessage() == null ? "导出失败" : e.getMessage());
             }
@@ -255,23 +285,37 @@ final class Bridge {
 
     @JavascriptInterface
     public void exportBook(String id, String provider, String novel, String format) {
+        if (denyUntrusted(id)) return;
         pool.execute(() -> {
             try {
                 File f = BookExporter.build(activity, provider, novel, format);
-                activity.startExportFile(id, f, f.getName(), "epub".equalsIgnoreCase(format) ? "application/epub+zip" : "text/plain");
+                final String mime = "epub".equalsIgnoreCase(format) ? "application/epub+zip" : "text/plain";
+                main.post(() -> {
+                    try { activity.startExportFile(id, f, f.getName(), mime); }
+                    catch (Exception e) { resolve(id, 0, e.getMessage() == null ? "无法打开文件选择器" : e.getMessage()); }
+                });
             } catch (Exception e) {
                 resolve(id, 0, e.getMessage() == null ? "导出失败" : e.getMessage());
             }
         });
     }
 
+    /** Generic base64 file export so future hot-updated JS exporters can write EPUB/TXT directly. */
+    @JavascriptInterface
+    public void exportBase64(String id, String base64, String filename, String mime) {
+        if (denyUntrusted(id)) return;
+        main.post(() -> activity.startExportBase64(id, base64, filename, mime));
+    }
+
     @JavascriptInterface
     public void exportBackup(String id, String json, String filename) {
+        if (denyUntrusted(id)) return;
         main.post(() -> activity.startExportBackup(id, json, filename));
     }
 
     @JavascriptInterface
     public void importBackup(String id) {
+        if (denyUntrusted(id)) return;
         main.post(() -> activity.startImportBackup(id));
     }
 
@@ -359,6 +403,7 @@ final class Bridge {
 
     @JavascriptInterface
     public void authLogin(String id, String username, String password) {
+        if (denyUntrusted(id)) return;
         pool.execute(() -> {
             try {
                 JSONObject info = ApiClient.login(activity, username, password);
@@ -428,6 +473,8 @@ final class Bridge {
     @JavascriptInterface
     public String download(String provider, String novelId, int limit, int start, int end) {
         try {
+            String page = webView == null ? null : webView.getUrl();
+            if (page == null || !page.startsWith("file:///android_asset/www/") || page.contains("..")) return "";
             String key = Store.key(provider, novelId);
             DownloadService.start(activity, provider, novelId, limit, start, end);
             return key;
@@ -516,7 +563,7 @@ final class Bridge {
 
     @JavascriptInterface
     public String version() {
-        return "2.0.10";
+        return "2.0.11";
     }
 
     @JavascriptInterface
