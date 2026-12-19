@@ -271,8 +271,9 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
-                if (url != null && url.startsWith("file:///android_asset/www/") && !url.contains("..")) return;
-                if (url != null && url.startsWith("about:blank")) return;
+                boolean ok = url != null && url.startsWith("file:///android_asset/www/") && !url.contains("..");
+                if (bridge != null) bridge.setTrustedPage(ok);
+                if (ok || (url != null && url.startsWith("about:blank"))) return;
                 try { view.stopLoading(); } catch (Exception ignored) {}
                 try { view.loadUrl(START_URL); } catch (Exception ignored) {}
             }
@@ -280,6 +281,8 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                boolean ok = url != null && url.startsWith("file:///android_asset/www/") && !url.contains("..");
+                if (bridge != null) bridge.setTrustedPage(ok);
                 readerMode = url != null && url.contains("/reader.html");
                 injectInsets();
                 setDark(dark);

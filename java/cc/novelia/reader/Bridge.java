@@ -41,12 +41,15 @@ final class Bridge {
         resolve(id, status, body);
     }
 
-    /** Only packaged app pages may call sensitive native methods. */
+    private volatile boolean trustedPage = false;
+
+    void setTrustedPage(boolean trusted) { trustedPage = trusted; }
+
+    /** Only packaged app pages may call sensitive native methods.
+     *  注意：JS bridge 运行在 JavaBridge 线程，不能在这里调用 webView.getUrl()（WebView 只能在主线程访问）。
+     *  trustedPage 由 MainActivity 的主线程在 onPageStarted/onPageFinished 时更新。 */
     private boolean denyUntrusted(String id) {
-        try {
-            String u = webView == null ? null : webView.getUrl();
-            if (u != null && u.startsWith("file:///android_asset/www/") && !u.contains("..")) return false;
-        } catch (Exception ignored) {}
+        if (trustedPage) return false;
         if (id != null) resolve(id, 403, "页面来源不可信");
         return true;
     }
@@ -473,8 +476,7 @@ final class Bridge {
     @JavascriptInterface
     public String download(String provider, String novelId, int limit, int start, int end) {
         try {
-            String page = webView == null ? null : webView.getUrl();
-            if (page == null || !page.startsWith("file:///android_asset/www/") || page.contains("..")) return "";
+            if (!trustedPage) return "";
             String key = Store.key(provider, novelId);
             DownloadService.start(activity, provider, novelId, limit, start, end);
             return key;
@@ -563,7 +565,7 @@ final class Bridge {
 
     @JavascriptInterface
     public String version() {
-        return "2.0.11";
+        return "2.0.12";
     }
 
     @JavascriptInterface

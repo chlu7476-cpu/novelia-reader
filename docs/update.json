@@ -1,10 +1,10 @@
 {
-  "versionCode": 121,
-  "versionName": "2.0.11",
-  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.11.apk",
-  "notes": "2.0.11：安全与稳定性修复——热更新增加 SHA-256 校验、失败回滚与版本单调；修复 JWT 异常处理、阅读器章节竞态、图片重复布局与预取；修复下载失败误报成功、订阅更新漏判、书籍导出问题与 WebView 权限收紧。",
+  "versionCode": 122,
+  "versionName": "2.0.12",
+  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.12.apk",
+  "notes": "2.0.12：修复 2.0.11 中 WebView 来源校验误判导致作品详情、文库等接口出现“页面来源不可信”的问题。",
   "size": 1730186,
-  "sha256": "fb50895c4bab0170ec317309fde3c2fb33384c46e3794c2bc2fa1ae2ad74c8ba",
+  "sha256": "8430ceb566a5e98a2b8684b44c2c10b37d5799516dc38939c22b3359312092e0",
   "minVersionCode": 0,
   "force": false,
   "notice": {
