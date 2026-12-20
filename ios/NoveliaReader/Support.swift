@@ -2,8 +2,8 @@ import Foundation
 
 // Small shared helpers. Keep this file dependency-free so every other Swift file can use it.
 
-let NOVELIA_APP_VERSION = "2.0.16"
-let NOVELIA_BUNDLE_VERSION = "127"
+let NOVELIA_APP_VERSION = "2.0.17"
+let NOVELIA_BUNDLE_VERSION = "128"
 
 func nowMs() -> Int64 {
     return Int64(Date().timeIntervalSince1970 * 1000.0)

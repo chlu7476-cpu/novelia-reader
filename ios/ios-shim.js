@@ -82,4 +82,40 @@
   });
 
   window.Native = api;
+
+  /* iPad 适配：仅 iOS 注入，不改 Android 共用 CSS */
+  function injectIpadStyles() {
+    var ua = navigator.userAgent || '';
+    var isIPad = /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (!isIPad) return;
+    document.documentElement.classList.add('nr-ipad');
+    if (document.getElementById('nr-ios-ipad-style')) return;
+    var style = document.createElement('style');
+    style.id = 'nr-ios-ipad-style';
+    style.textContent = [
+      '@media (min-width: 768px) {',
+      '  .page, .topbar { max-width: 980px; }',
+      '  .book-grid { grid-template-columns: repeat(4, 1fr); gap: 14px; }',
+      '  .wenku-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }',
+      '  .shelf-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px 16px; }',
+      '  .tabbar-inner { max-width: 760px; }',
+      '  .stats-grid, .status-grid { grid-template-columns: repeat(4, 1fr); }',
+      '  .page { padding-left: calc(26px + var(--sal)); padding-right: calc(26px + var(--sar)); }',
+      '}',
+      '@media (min-width: 1024px) {',
+      '  .page, .topbar { max-width: 1120px; }',
+      '  .book-grid { grid-template-columns: repeat(5, 1fr); }',
+      '  .wenku-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }',
+      '  .shelf-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }',
+      '  .page { padding-left: calc(32px + var(--sal)); padding-right: calc(32px + var(--sar)); }',
+      '}',
+      'html.nr-ipad body { -webkit-text-size-adjust: 100%; }',
+      'html.nr-ipad .modal-sheet { max-width: 640px; margin-left: auto; margin-right: auto; }',
+      'html.nr-ipad .cover-title { letter-spacing: 1.4px; }'
+    ].join('\n');
+    (document.head || document.documentElement).appendChild(style);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectIpadStyles);
+  else injectIpadStyles();
+
 })();
