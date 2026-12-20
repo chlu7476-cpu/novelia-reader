@@ -573,7 +573,9 @@
       }
     }
     let notice = '';
-    if (mode !== 'jp' && zhCount === 0) {
+    if (zhCount === 0 && meta && meta.originalOnly) {
+      notice = '<div class="fallback-note">暂无译文，已打开日文原版。你可以在阅读设置里切换显示方式。</div>';
+    } else if (mode !== 'jp' && zhCount === 0) {
       notice = '<div class="fallback-note">本章暂无可用译文，已显示日文原文。你可以在阅读设置里切换显示方式。</div>';
     } else if (mode === 'zh' && zhCount < jpCount) {
       notice = '<div class="fallback-note">本章部分段落暂无译文，已用日文原文补齐。</div>';

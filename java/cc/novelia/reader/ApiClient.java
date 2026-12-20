@@ -38,7 +38,7 @@ final class ApiClient {
             String host = u.getHost();
             String path = u.getPath();
             if (path == null) return false;
-            if ("books.fishhawk.top".equals(host) || "n.novelia.cc".equals(host)) return path.startsWith("/api/");
+            if ("books.fishhawk.top".equals(host) || "n.novelia.cc".equals(host)) return path.startsWith("/api/") || path.startsWith("/files-wenku/");
             if ("forum.novelia.cc".equals(host)) return path.startsWith("/api/v1/");
             if ("auth.novelia.cc".equals(host)) return path.startsWith("/api/v1/auth/");
             return false;

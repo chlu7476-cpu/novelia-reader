@@ -1253,8 +1253,9 @@
         const sakura = Number(v.sakura) || 0;
         const gpt = Number(v.gpt) || 0;
         const youdao = Number(v.youdao) || 0;
-        const tr = sakura > 0 ? 'sakura' : (gpt > 0 ? 'gpt' : (youdao > 0 ? 'youdao' : 'sakura'));
-        const countText = total + ' 章' + (sakura ? ' · Sakura ' + sakura : (gpt ? ' · GPT ' + gpt : (youdao ? ' · 有道 ' + youdao : '')));
+        const baidu = Number(v.baidu) || 0;
+        const tr = sakura > 0 ? 'sakura' : (gpt > 0 ? 'gpt' : (youdao > 0 ? 'youdao' : (baidu > 0 ? 'baidu' : 'sakura')));
+        const countText = total + ' 章' + (sakura ? ' · Sakura ' + sakura : (gpt ? ' · GPT ' + gpt : (youdao ? ' · 有道 ' + youdao : (baidu ? ' · 百度 ' + baidu : ''))));
         return '<div class="volume-row"><span class="vi">' + (i + 1) + '</span><div class="vt"><b>' + esc(cleanVolumeTitle(vid)) + '</b><span>' + countText + '</span></div>'
           + '<button class="vbtn" data-action="wenku-read" data-id="' + esc(state.wenkuBookId) + '" data-vid="' + esc(vid) + '" data-translator="' + tr + '" data-title="' + esc(cleanVolumeTitle(vid)) + '" ' + (total ? '' : 'disabled') + '>'
           + (total ? '阅读' : '暂无') + '</button></div>';
@@ -1285,7 +1286,7 @@
     if (categories.indexOf(cat) < 0) categories.push(cat);
     const volumes = Array.isArray(b.volumeJp) ? b.volumeJp : [];
     const first = volumes.find(v => Number(v.total) > 0) || volumes[0] || {};
-    const tr = Number(first.sakura) > 0 ? 'sakura' : (Number(first.gpt) > 0 ? 'gpt' : (Number(first.youdao) > 0 ? 'youdao' : 'sakura'));
+    const tr = Number(first.sakura) > 0 ? 'sakura' : (Number(first.gpt) > 0 ? 'gpt' : (Number(first.youdao) > 0 ? 'youdao' : (Number(first.baidu) > 0 ? 'baidu' : 'sakura')));
     const tags = (b.keywords || []).slice(0, 6);
     if (b.imprint) tags.unshift(String(b.imprint));
     shelf.unshift({
@@ -1296,7 +1297,7 @@
       addedAt: Date.now(), status: 'reading', category: cat, tags: tags.filter(Boolean),
       subscribe: false, autoDownload: false, newChapters: 0, updateAt: Date.now(),
       cover: b.cover || '',
-      wenkuVolumes: volumes.map(v => ({ volumeId: v.volumeId, total: Number(v.total) || 0, sakura: Number(v.sakura) || 0, gpt: Number(v.gpt) || 0, youdao: Number(v.youdao) || 0 })),
+      wenkuVolumes: volumes.map(v => ({ volumeId: v.volumeId, total: Number(v.total) || 0, sakura: Number(v.sakura) || 0, gpt: Number(v.gpt) || 0, youdao: Number(v.youdao) || 0, baidu: Number(v.baidu) || 0 })),
       wenkuVolume: first.volumeId || '',
       wenkuTranslator: tr,
       lastReaderKey: ''
@@ -1307,27 +1308,52 @@
   }
   async function readWenkuVolume(id, vid, translator, title) {
     if (!id || !vid) return;
-    showSheet('<h2>准备文库</h2><p class="sheet-sub">正在下载 EPUB 并解析章节，首次会慢一点。</p><div class="comment-loading"><span class="spin"></span> 下载与解析中…</div>');
-    try {
-      const raw = await invoke('wenkuPrepare', id, vid, translator || 'sakura');
-      let meta = {};
-      try { meta = JSON.parse(raw); } catch (e) {}
-      const key = meta._key || '';
-      if (!key) throw new Error('没有生成缓存');
-      const entry = shelf.find(x => x.provider === 'wenku' && x.novel === id);
-      if (entry) {
-        entry.lastReaderKey = key;
-        entry.wenkuVolume = vid;
-        entry.wenkuTranslator = translator || 'sakura';
-        entry.status = 'reading';
-        entry.lastReadAt = Date.now();
-        saveShelf();
+    showSheet('<h2>准备文库</h2><p class="sheet-sub">正在下载 EPUB 并解析章节；译文引擎不可用时会自动重试其他引擎，仍失败则打开日文原版。</p><div class="comment-loading"><span class="spin"></span> 下载与解析中…</div>');
+    const translators = ['sakura', 'gpt', 'youdao', 'baidu'];
+    const first = translators.indexOf(translator) >= 0 ? translator : 'sakura';
+    const order = [first].concat(translators.filter(t => t !== first));
+    const labels = { sakura: 'Sakura', gpt: 'GPT', youdao: '有道', baidu: '百度', original: '日文原版' };
+    let meta = null;
+    let usedTranslator = first;
+    let requestedTr = first;
+    let lastErr = null;
+    for (const tr of order) {
+      try {
+        const raw = await invokeLong('wenkuPrepare', id, vid, tr);
+        let m = {};
+        try { m = JSON.parse(raw); } catch (e) {}
+        if (m && m._key) {
+          meta = m;
+          usedTranslator = m.translator || tr;
+          requestedTr = m.requestedTranslator || tr;
+          break;
+        }
+        lastErr = new Error('没有生成缓存');
+      } catch (e) {
+        lastErr = e;
       }
+    }
+    if (!meta) {
       closeSheet();
-      openReader('wenku', id, '0', 0, title || meta.titleZh || '', key);
-    } catch (e) {
-      closeSheet();
-      toast('文库准备失败：' + (e.message || '未知错误'));
+      toast('文库准备失败：' + ((lastErr && lastErr.message) || '译文与日文原版均不可用'));
+      return;
+    }
+    const key = meta._key;
+    const entry = shelf.find(x => x.provider === 'wenku' && x.novel === id);
+    if (entry) {
+      entry.lastReaderKey = key;
+      entry.wenkuVolume = vid;
+      entry.wenkuTranslator = requestedTr;
+      entry.status = 'reading';
+      entry.lastReadAt = Date.now();
+      saveShelf();
+    }
+    closeSheet();
+    openReader('wenku', id, '0', 0, title || meta.titleZh || '', key);
+    if (meta.originalOnly || meta.translated === false) {
+      toast('暂无译文，已打开日文原版');
+    } else if (usedTranslator !== first) {
+      toast('原文引擎不可用，已切换 ' + (labels[usedTranslator] || usedTranslator) + ' 译文');
     }
   }
 
@@ -3272,7 +3298,7 @@
     const extGroup = extEntries.length ? '<div class="setting-group"><h3>扩展功能</h3><div class="setting-card">' + extEntries.map(function (en) { return en.html || settingRow(en.icon || 'list', en.label || '', en.sub || '', en.action || '', en.trailing || 'chevron'); }).join('') + '</div></div>' : '';
     const test = state.proxyResult;
     const logged = !!state.auth.loggedIn;
-    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.14', ''));
+    const ver = esc(sync(() => native && native.version ? native.version() : '2.0.15', ''));
     const profile = '<section class="profile-card">'
       + '<div class="profile-head"><div class="profile-avatar">' + icon('user') + '</div>'
       + '<div class="profile-info"><b>' + (logged ? esc(state.auth.user || '已登录') : '原站账号') + '</b>'
@@ -3354,7 +3380,7 @@
 
       + '<div class="setting-group"><h3>关于</h3><div class="setting-card"><div class="about-card">'
       + '<div class="logo">N</div><b>Novelia 阅读</b>'
-      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.14', '1.0.1')) + '</p>'
+      + '<p>非官方第三方客户端 · 版本 ' + esc(sync(() => native && native.version ? native.version() : '2.0.15', '1.0.1')) + '</p>'
       + '<p>内容来自 <span style="color:var(--primary)">轻小说机翻机器人</span>。本应用只提供阅读与缓存工具，不存储、不传播作品内容，版权归原作者与站点所有。</p>'
       + '<div class="divider"></div>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="refresh-usage">'
@@ -3365,7 +3391,7 @@
       + '<div class="si">' + icon('wifi') + '</div><div class="st"><b>在线人数</b><span id="online-count">点击刷新</span></div>'
       + '<div class="sv">' + icon('refresh') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="check-app-update">'
-      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.14', '1.5.0')) + '</span></div>'
+      + '<div class="si">' + icon('download') + '</div><div class="st"><b>检查更新</b><span>当前 ' + esc(sync(() => native && native.version ? native.version() : '2.0.15', '1.5.0')) + '</span></div>'
       + '<div class="sv">' + icon('right') + '</div></button>'
       + '<button class="setting-row" style="width:100%;text-align:left" data-action="open-feedback">'
       + '<div class="si">' + icon('edit') + '</div><div class="st"><b>问题反馈</b><span>Bug、建议、内容问题，直接发送到服务器</span></div>'
@@ -4582,7 +4608,7 @@
         if (native && native.openExternal) { try { native.openExternal('https://books.fishhawk.top/'); } catch (e) {} }
         break;
       case 'share-app':
-        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.14', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
+        if (native && native.share) { try { const v = sync(() => native && native.version ? native.version() : '2.0.15', ''); native.share('Novelia 阅读 ' + v + ' · 轻小说机翻阅读器\n多书源 / 文库 EPUB / 插图阅读 / 离线缓存 / 原生论坛 / 本地导入\nAndroid 下载：https://chlu7476-cpu.github.io/novelia-reader/\n需要自备可用的网络工具/VPN；非官方客户端，内容版权归原作者与站点。'); } catch (e) {} }
         break;
       case 'exit-app':
         if (native && native.exit) { try { native.exit(); } catch (e) {} }
@@ -4739,7 +4765,7 @@
    * ------------------------------------------------------------------ */
   const NT_EXT = window.Novelia = window.Novelia || {};
   NT_EXT.ext = NT_EXT.ext || { routes: {}, profileEntries: [], actions: {} };
-  NT_EXT.version = '2.0.14';
+  NT_EXT.version = '2.0.15';
   NT_EXT.registerRoute = function (name, fn) {
     if (name && typeof fn === 'function') NT_EXT.ext.routes[String(name)] = fn;
   };

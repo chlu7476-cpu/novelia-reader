@@ -1,10 +1,10 @@
 {
-  "versionCode": 124,
-  "versionName": "2.0.14",
-  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.14.apk",
-  "notes": "2.0.14：修复部分机型启动时 WebView onPageStarted 重复加载导致的闪退/卡死循环；修复阅读器章节加载失败分支的脚本错误；蓝奏云同步更新。",
-  "size": 1730186,
-  "sha256": "cf5d1703d698af0e335774c7b15543ab49e26ab10918208dca39a8782da8e8ac",
+  "versionCode": 125,
+  "versionName": "2.0.15",
+  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.15.apk",
+  "notes": "2.0.15：修复文库部分书籍无法阅读——多引擎自动重试、识别未翻译 EPUB、失败后自动回退日文原版并提示；蓝奏云同步更新。",
+  "size": 1734282,
+  "sha256": "75678b8d288885262a2a2cf402aa712f3a5cd2d9e21d79f799d9fb7f3d513de8",
   "minVersionCode": 0,
   "force": false,
   "notice": {

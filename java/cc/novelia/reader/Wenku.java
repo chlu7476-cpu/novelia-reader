@@ -29,45 +29,76 @@ import javax.xml.parsers.DocumentBuilderFactory;
 final class Wenku {
     private Wenku() {}
 
+    private static final String[] TRANSLATORS = {"sakura", "gpt", "youdao", "baidu"};
+    private static final int PARSER_VERSION = 6;
+
     static JSONObject prepare(Context ctx, String novelId, String volumeId, String translator) throws Exception {
         if (novelId == null || novelId.isEmpty() || volumeId == null || volumeId.isEmpty()) {
             throw new Exception("缺少文库书籍信息");
         }
-        String tr = translator == null || translator.isEmpty() ? "sakura" : translator;
+        String tr = normalizeTranslator(translator);
         String key = Store.key("wenku", hash(novelId + "|" + volumeId + "|" + tr));
         JSONObject old = Store.readMeta(ctx, key);
-        if (old != null && old.optInt("parserVersion", 0) >= 5
+        if (old != null && old.optInt("parserVersion", 0) >= PARSER_VERSION
                 && old.optJSONArray("toc") != null && old.optJSONArray("toc").length() > 0) {
             return new JSONObject(Store.metaJson(ctx, key));
         }
 
-        byte[] data = null;
+        List<String> order = translatorOrder(ctx, novelId, volumeId, tr);
+        Parsed translated = null;
+        Parsed rawCandidate = null;
+        String usedTr = null;
         Exception last = null;
-        String[] modes = new String[]{"zh", "zh-jp"};
-        for (String mode : modes) {
-            try {
-                String url = "wenku/" + ApiClient.enc(novelId) + "/file/" + ApiClient.enc(volumeId)
-                        + "?mode=" + mode + "&translationsMode=priority&filename=wenku.epub&translations=" + ApiClient.enc(tr);
-                data = ApiClient.getBytes(ctx, url);
-                if (data != null && data.length > 0) break;
-            } catch (Exception e) {
-                last = e;
+        for (String cand : order) {
+            String[] modes = cand.equals(tr) ? new String[]{"zh", "zh-jp"} : new String[]{"zh"};
+            for (String mode : modes) {
+                try {
+                    byte[] data = ApiClient.getBytes(ctx, translatedUrl(novelId, volumeId, cand, mode));
+                    if (data == null || data.length == 0) throw new Exception("文库文件下载失败");
+                    Parsed p = parseVolume(volumeId, data);
+                    if (p.chapters.isEmpty()) throw new Exception("文库中没有找到可读章节");
+                    // 该引擎没有译文时，服务端会原样返回日文 EPUB；先留作原文兜底，继续试下一个引擎。
+                    if ("zh".equals(mode) && looksUntranslated(p)) {
+                        if (rawCandidate == null) rawCandidate = p;
+                        break;
+                    }
+                    translated = p;
+                    usedTr = cand;
+                    break;
+                } catch (Exception e) {
+                    last = e;
+                }
             }
-        }
-        if (data == null || data.length == 0) {
-            throw new Exception(last == null ? "文库文件下载失败" : last.getMessage());
+            if (translated != null) break;
         }
 
-        Parsed parsed;
-        if (volumeId.toLowerCase().endsWith(".txt")) {
-            parsed = parseTxt(new String(data, StandardCharsets.UTF_8), volumeId);
-        } else {
-            if (data.length < 4 || data[0] != 'P' || data[1] != 'K') {
-                throw new Exception("文库文件不是有效的 EPUB");
+        // 所有译文引擎都不可用时，尝试直接下载原始 EPUB（上游静态文件），拿到日文也能读。
+        if (translated == null) {
+            String[] rawBases = {
+                "https://" + ApiClient.HOST + "/files-wenku/",
+                "https://" + ApiClient.FALLBACK_HOST + "/files-wenku/"
+            };
+            for (String base : rawBases) {
+                try {
+                    String url = base + ApiClient.enc(novelId) + "/" + ApiClient.enc(volumeId);
+                    byte[] data = ApiClient.getBytes(ctx, url);
+                    if (data == null || data.length == 0) continue;
+                    Parsed p = parseVolume(volumeId, data);
+                    if (p.chapters.isEmpty()) continue;
+                    rawCandidate = p;
+                    break;
+                } catch (Exception e) {
+                    last = e;
+                }
             }
-            parsed = parseEpub(data);
         }
-        if (parsed.chapters.isEmpty()) throw new Exception("文库中没有找到可读章节");
+
+        boolean originalOnly = translated == null;
+        Parsed parsed = originalOnly ? rawCandidate : translated;
+        if (parsed == null || parsed.chapters.isEmpty()) {
+            throw new Exception(last != null && last.getMessage() != null && !last.getMessage().isEmpty()
+                    ? last.getMessage() : "文库文件下载失败");
+        }
         if (parsed.title == null || parsed.title.trim().isEmpty()) {
             parsed.title = volumeId.replaceFirst("(?i)\\.epub$", "");
         }
@@ -76,9 +107,14 @@ final class Wenku {
         meta.put("providerId", "wenku");
         meta.put("novelId", novelId);
         meta.put("source", "wenku");
-        meta.put("parserVersion", 5);
+        meta.put("parserVersion", PARSER_VERSION);
         meta.put("volumeId", volumeId);
-        meta.put("translator", tr);
+        meta.put("translator", originalOnly ? "original" : usedTr);
+        meta.put("requestedTranslator", tr);
+        meta.put("translated", !originalOnly);
+        meta.put("originalOnly", originalOnly);
+        if (originalOnly) meta.put("note", "暂无译文，已打开日文原版");
+        else if (!tr.equals(usedTr)) meta.put("fallbackTranslator", usedTr);
         meta.put("titleJp", parsed.title);
         meta.put("titleZh", parsed.title);
         meta.put("author", parsed.author == null ? "" : parsed.author);
@@ -107,14 +143,107 @@ final class Wenku {
             JSONArray paras = new JSONArray();
             for (String p : c.paragraphs) paras.put(p);
             ch.put("paragraphs", paras);
-            ch.put("sakuraParagraphs", paras);
-            ch.put("gptParagraphs", paras);
-            ch.put("youdaoParagraphs", paras);
-            ch.put("baiduParagraphs", paras);
+            if (!originalOnly) {
+                ch.put("sakuraParagraphs", paras);
+                ch.put("gptParagraphs", paras);
+                ch.put("youdaoParagraphs", paras);
+                ch.put("baiduParagraphs", paras);
+            }
             Store.saveChapter(ctx, key, i, ch.toString());
         }
         Store.saveMeta(ctx, key, meta);
         return new JSONObject(Store.metaJson(ctx, key));
+    }
+
+    private static String normalizeTranslator(String translator) {
+        if (translator != null) {
+            String t = translator.trim().toLowerCase(java.util.Locale.US);
+            for (String x : TRANSLATORS) if (x.equals(t)) return x;
+        }
+        return "sakura";
+    }
+
+    private static String translatedUrl(String novelId, String volumeId, String translator, String mode) {
+        return "wenku/" + ApiClient.enc(novelId) + "/file/" + ApiClient.enc(volumeId)
+                + "?mode=" + mode + "&translationsMode=priority&filename=wenku.epub&translations="
+                + ApiClient.enc(translator);
+    }
+
+    private static Parsed parseVolume(String volumeId, byte[] data) throws Exception {
+        if (volumeId.toLowerCase(java.util.Locale.US).endsWith(".txt")) {
+            return parseTxt(new String(data, StandardCharsets.UTF_8), volumeId);
+        }
+        if (data.length < 4 || data[0] != 'P' || data[1] != 'K') {
+            throw new Exception("文库文件不是有效的 EPUB");
+        }
+        return parseEpub(data);
+    }
+
+    /** 有译文的引擎优先；请求的引擎没有译文或拿不到元数据时保持请求引擎最前。 */
+    private static List<String> translatorOrder(Context ctx, String novelId, String volumeId, String requested) {
+        Map<String, Integer> counts = null;
+        try {
+            String raw = ApiClient.get(ctx, "wenku/" + ApiClient.enc(novelId));
+            if (raw != null && raw.trim().startsWith("{")) {
+                JSONObject novel = new JSONObject(raw);
+                JSONArray vols = novel.optJSONArray("volumeJp");
+                if (vols != null) {
+                    for (int i = 0; i < vols.length(); i++) {
+                        JSONObject v = vols.optJSONObject(i);
+                        if (v != null && volumeId.equals(v.optString("volumeId"))) {
+                            counts = new HashMap<>();
+                            for (String t : TRANSLATORS) counts.put(t, v.optInt(t, 0));
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        List<String> order = new ArrayList<>();
+        if (counts != null && counts.getOrDefault(requested, 0) <= 0) {
+            final Map<String, Integer> c = counts;
+            List<String> positive = new ArrayList<>();
+            for (String t : TRANSLATORS) if (!t.equals(requested) && c.getOrDefault(t, 0) > 0) positive.add(t);
+            positive.sort((a, b) -> Integer.compare(c.getOrDefault(b, 0), c.getOrDefault(a, 0)));
+            order.addAll(positive);
+            order.add(requested);
+        } else {
+            order.add(requested);
+            if (counts != null) {
+                final Map<String, Integer> c = counts;
+                List<String> rest = new ArrayList<>();
+                for (String t : TRANSLATORS) if (!t.equals(requested)) rest.add(t);
+                rest.sort((a, b) -> Integer.compare(c.getOrDefault(b, 0), c.getOrDefault(a, 0)));
+                order.addAll(rest);
+            } else {
+                for (String t : TRANSLATORS) if (!t.equals(requested)) order.add(t);
+            }
+        }
+        return order;
+    }
+
+    private static boolean containsKana(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch >= '\u3040' && ch <= '\u30ff') return true;
+        }
+        return false;
+    }
+
+    /** 粗略判断下载到的 EPUB 是否仍是未翻译的日文原文：含假名的段落占比达到一半。 */
+    private static boolean looksUntranslated(Parsed parsed) {
+        int total = 0;
+        int kana = 0;
+        for (Chapter c : parsed.chapters) {
+            if (c.paragraphs == null) continue;
+            for (String p : c.paragraphs) {
+                if (p == null || p.trim().isEmpty()) continue;
+                total++;
+                if (containsKana(p)) kana++;
+            }
+        }
+        return total > 0 && kana * 2 >= total;
     }
 
     static JSONObject importLocal(Context ctx, String filename, byte[] data) throws Exception {
