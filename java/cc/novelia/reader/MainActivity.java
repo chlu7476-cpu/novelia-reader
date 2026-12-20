@@ -251,7 +251,7 @@ public class MainActivity extends Activity {
                 String raw = request.getUrl().toString();
                 String scheme = request.getUrl().getScheme();
                 // 仅允许打包的资产页面（index/reader/home 等），且路径不能穿越。
-                if ("file".equals(scheme) && raw.startsWith("file:///android_asset/www/") && !raw.contains("..")) return false;
+                if ("file".equalsIgnoreCase(scheme) && raw.contains("/android_asset/www/") && !raw.contains("..")) return false;
                 if ("about".equals(scheme) && raw.startsWith("about:blank")) return false;
                 try {
                     URL u = new URL(raw);
@@ -271,17 +271,16 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
-                boolean ok = url != null && url.startsWith("file:///android_asset/www/") && !url.contains("..");
+                // 只维护可信标记，绝不在 onPageStarted 里再次 loadUrl：
+                // 某些 ROM 加载失败会进入 chrome-error:// 页面，重复 loadUrl 会造成死循环/闪退。
+                boolean ok = url != null && url.contains("/android_asset/www/") && !url.contains("..");
                 if (bridge != null) bridge.setTrustedPage(ok);
-                if (ok || (url != null && url.startsWith("about:blank"))) return;
-                try { view.stopLoading(); } catch (Exception ignored) {}
-                try { if (url == null || !url.equals(START_URL)) view.loadUrl(START_URL); } catch (Exception ignored) {}
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                boolean ok = url != null && url.startsWith("file:///android_asset/www/") && !url.contains("..");
+                boolean ok = url != null && url.contains("/android_asset/www/") && !url.contains("..");
                 if (bridge != null) bridge.setTrustedPage(ok);
                 readerMode = url != null && url.contains("/reader.html");
                 injectInsets();

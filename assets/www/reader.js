@@ -253,9 +253,9 @@
     const seq = ++loadSeq;
     loading = true;
     showLoading();
+    let ch = null;
+    let local = false;
     try {
-      let ch = null;
-      let local = false;
       if (isWenku || isLocal) {
         if (idx < 0) idx = chapIndexById(id);
         const raw = sync(() => native.localChapter(key, idx), '');
