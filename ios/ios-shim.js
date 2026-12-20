@@ -89,6 +89,13 @@
     var isIPad = /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     if (!isIPad) return;
     document.documentElement.classList.add('nr-ipad');
+    function updateOrientation() {
+      var landscape = window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
+      document.documentElement.classList.toggle('nr-landscape', landscape);
+    }
+    updateOrientation();
+    window.addEventListener('resize', updateOrientation);
+    window.addEventListener('orientationchange', function () { setTimeout(updateOrientation, 120); });
     if (document.getElementById('nr-ios-ipad-style')) return;
     var style = document.createElement('style');
     style.id = 'nr-ios-ipad-style';
@@ -111,7 +118,27 @@
       '}',
       'html.nr-ipad body { -webkit-text-size-adjust: 100%; }',
       'html.nr-ipad .modal-sheet { max-width: 640px; margin-left: auto; margin-right: auto; }',
-      'html.nr-ipad .cover-title { letter-spacing: 1.4px; }'
+      'html.nr-ipad .cover-title { letter-spacing: 1.4px; }',
+      '@media (orientation: landscape) and (min-width: 900px) {',
+      '  .page, .topbar { max-width: 1180px; }',
+      '  .page { padding-left: calc(40px + var(--sal)); padding-right: calc(40px + var(--sar)); }',
+      '  .topbar { padding-left: calc(40px + var(--sal)); padding-right: calc(40px + var(--sar)); }',
+      '  .book-grid { grid-template-columns: repeat(5, 1fr); gap: 16px; }',
+      '  .wenku-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }',
+      '  .shelf-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 22px 18px; }',
+      '  .home-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); }',
+      '  .tabbar-inner { max-width: 840px; }',
+      '  .wenku-hero { padding: 20px; gap: 20px; }',
+      '  .wenku-hero .wc-cover { width: 116px; }',
+      '  .wenku-hero .wc-cover img, .wenku-hero .wc-cover .wenku-cover-fallback { width: 116px; height: 174px; }',
+      '  .wenku-hero h1 { font-size: 23px; }',
+      '  .detail-cta .btn { min-height: 56px; font-size: 16px; }',
+      '  .reader-content { padding-left: calc(72px + var(--sal)); padding-right: calc(72px + var(--sar)); }',
+      '  .reader-top { padding-left: 56px; padding-right: 56px; }',
+      '  .reader-bottom { padding-left: 56px; padding-right: 56px; }',
+      '  .reader-heading span { font-size: 15px; }',
+      '}',
+      'html.nr-ipad.nr-landscape .page > .topbar { padding-left: 0; padding-right: 0; }'
     ].join('\n');
     (document.head || document.documentElement).appendChild(style);
   }
