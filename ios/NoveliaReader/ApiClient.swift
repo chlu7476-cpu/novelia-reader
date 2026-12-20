@@ -226,7 +226,7 @@ final class ApiClient {
         return (http.statusCode, data, http)
     }
 
-    private func saveCookies(from http: HTTPURLResponse, url: URL) {
+    private func persistResponseCookies(from http: HTTPURLResponse, url: URL) {
         var pairs: [String] = []
         for (k, v) in http.allHeaderFields {
             let key = (k as? String) ?? String(describing: k)
@@ -269,7 +269,7 @@ final class ApiClient {
             if !bytes.isEmpty { req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         }
         let (code, data, http) = try send(req, timeout: readTimeout, maxBytes: maxBody)
-        if saveCookies, let http = http { saveCookies(from: http, url: url) }
+        if saveCookies, let http = http { persistResponseCookies(from: http, url: url) }
         let text = String(data: data, encoding: .utf8) ?? ""
         if code < 200 || code >= 300 {
             var msg = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -301,7 +301,7 @@ final class ApiClient {
             req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
         }
         let (code, data, http) = try send(req, timeout: readTimeout, maxBytes: maxBody)
-        if saveCookies, let http = http { saveCookies(from: http, url: url) }
+        if saveCookies, let http = http { persistResponseCookies(from: http, url: url) }
         let text = String(data: data, encoding: .utf8) ?? ""
         if code < 200 || code >= 300 {
             var msg = text.trimmingCharacters(in: .whitespacesAndNewlines)

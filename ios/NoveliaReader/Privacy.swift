@@ -27,7 +27,7 @@ final class Privacy {
         guard matchesPinFormat(pin), let pin = pin else { return false }
         var bytes = [UInt8](repeating: 0, count: 16)
         let status = bytes.withUnsafeMutableBytes { buf -> OSStatus in
-            guard let base = buf.baseAddress else { return errSecFailure }
+            guard let base = buf.baseAddress else { return errSecInternalError }
             return SecRandomCopyBytes(kSecRandomDefault, buf.count, base)
         }
         if status != errSecSuccess {

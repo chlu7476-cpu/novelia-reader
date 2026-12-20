@@ -133,7 +133,7 @@ final class BookExporter {
     }
 
     private func xmlEscape(_ s: String) -> String {
-        let clean = regexReplace("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]", in: s, with: "", options: [])
+        let clean = regexReplace("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]", in: s, options: [], with: "")
         return clean
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
