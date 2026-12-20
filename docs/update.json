@@ -1,10 +1,10 @@
 {
-  "versionCode": 122,
-  "versionName": "2.0.12",
-  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.12.apk",
-  "notes": "2.0.12：修复 2.0.11 中 WebView 来源校验误判导致作品详情、文库等接口出现“页面来源不可信”的问题。",
+  "versionCode": 123,
+  "versionName": "2.0.13",
+  "apkUrl": "https://chlu7476-cpu.github.io/novelia-reader/NoveliaReader-2.0.13.apk",
+  "notes": "2.0.13：修复部分 ROM/WebView 上首页资源被拦截导致 App 打不开的问题；保留导航白名单与 Bridge 可信页面校验；蓝奏云同步更新。",
   "size": 1730186,
-  "sha256": "8430ceb566a5e98a2b8684b44c2c10b37d5799516dc38939c22b3359312092e0",
+  "sha256": "6d62bd64afeb65768106206f5ce871b333d6a3da805f3f5af39f7bfc95525c43",
   "minVersionCode": 0,
   "force": false,
   "notice": {

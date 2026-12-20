@@ -225,10 +225,10 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
-        // 只允许读取打包的 android_asset（该路径不受 allowFileAccess 影响），
-        // 禁止 WebView 加载任意 file:// 或 content:// 页面，避免外部页面调用 Native Bridge。
-        s.setAllowFileAccess(false);
-        s.setAllowContentAccess(false);
+        // 部分 ROM/WebView 在 setAllowFileAccess(false) 下会连 android_asset 一起拦截导致白屏/打不开，
+        // 这里恢复本地资源访问；外部页面导航由 shouldOverrideUrlLoading 白名单 + Bridge trustedPage 双重拦截。
+        s.setAllowFileAccess(true);
+        s.setAllowContentAccess(true);
         s.setLoadsImagesAutomatically(true);
         s.setBlockNetworkImage(false);
         s.setDefaultTextEncodingName("UTF-8");
@@ -275,7 +275,7 @@ public class MainActivity extends Activity {
                 if (bridge != null) bridge.setTrustedPage(ok);
                 if (ok || (url != null && url.startsWith("about:blank"))) return;
                 try { view.stopLoading(); } catch (Exception ignored) {}
-                try { view.loadUrl(START_URL); } catch (Exception ignored) {}
+                try { if (url == null || !url.equals(START_URL)) view.loadUrl(START_URL); } catch (Exception ignored) {}
             }
 
             @Override
