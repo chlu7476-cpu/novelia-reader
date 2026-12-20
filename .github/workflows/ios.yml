@@ -1,0 +1,134 @@
+name: iOS Unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - "assets/www/**"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    name: Build unsigned iOS IPA
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Sanity check shim and plist
+        run: |
+          set -euo pipefail
+          node --check ios/ios-shim.js
+          plutil -lint ios/NoveliaReader/Info.plist
+          ruby -ryaml -e "YAML.load_file('ios/project.yml'); puts 'project.yml OK'"
+
+      - name: Copy web assets into iOS resources
+        run: |
+          set -euo pipefail
+          SRC=""
+          if [ -d "src/NoveliaReader/assets/www" ]; then
+            SRC="src/NoveliaReader/assets/www"
+          elif [ -d "assets/www" ]; then
+            SRC="assets/www"
+          else
+            echo "assets/www not found" >&2
+            exit 1
+          fi
+          echo "Using web assets from: $SRC"
+          rm -rf ios/NoveliaReader/Resources/www
+          mkdir -p ios/NoveliaReader/Resources
+          cp -R "$SRC" ios/NoveliaReader/Resources/www
+          # Drop the placeholder marker if the copied tree contains one.
+          rm -f ios/NoveliaReader/Resources/www/.gitkeep
+          ls -la ios/NoveliaReader/Resources/www | head -30
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          set -o pipefail
+          xcodebuild \
+            -project NoveliaReader.xcodeproj \
+            -scheme NoveliaReader \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee build.log
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="ios/build/Build/Products/Release-iphoneos/NoveliaReader.app"
+          if [ ! -d "$APP" ]; then
+            echo "Built app not found at $APP" >&2
+            find ios/build/Build/Products -maxdepth 3 -name "*.app" -print || true
+            exit 1
+          fi
+          rm -rf Payload NoveliaReader-unsigned.ipa NoveliaReader-unsigned.ipa.sha256
+          mkdir -p Payload
+          cp -R "$APP" Payload/NoveliaReader.app
+          # sanity: the web UI and shim must be embedded in the bundle
+          test -f "Payload/NoveliaReader.app/www/index.html"
+          test -f "Payload/NoveliaReader.app/www/app.js"
+          test -f "Payload/NoveliaReader.app/ios-shim.js"
+          zip -qry NoveliaReader-unsigned.ipa Payload
+          shasum -a 256 NoveliaReader-unsigned.ipa | tee NoveliaReader-unsigned.ipa.sha256
+          unzip -l NoveliaReader-unsigned.ipa | head -30
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoveliaReader-unsigned-ipa
+          path: |
+            NoveliaReader-unsigned.ipa
+            NoveliaReader-unsigned.ipa.sha256
+          if-no-files-found: error
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-log
+          path: ios/build.log
+          if-no-files-found: ignore
+
+      - name: Publish build log and IPA to docs/ios
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p docs/ios
+          if [ -f ios/build.log ]; then cp ios/build.log docs/ios/build.log; fi
+          if [ -f NoveliaReader-unsigned.ipa ]; then cp NoveliaReader-unsigned.ipa docs/ios/NoveliaReader-unsigned.ipa; fi
+          if [ -f NoveliaReader-unsigned.ipa.sha256 ]; then cp NoveliaReader-unsigned.ipa.sha256 docs/ios/NoveliaReader-unsigned.ipa.sha256; fi
+          date -u +%FT%TZ > docs/ios/last-build.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/ios
+          if ! git diff --cached --quiet; then
+            git commit -m "iOS build $(date -u +%FT%TZ)"
+            git push
+          fi
