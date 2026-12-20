@@ -66,8 +66,6 @@ final class ViewController: UIViewController, WKUIDelegate, WKNavigationDelegate
         config.applicationNameForUserAgent = "NoveliaReader/\(NOVELIA_APP_VERSION)"
         config.mediaTypesRequiringUserActionForPlayback = []
         config.allowsInlineMediaPlayback = true
-        config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
-        config.preferences.setValue(true, forKey: "allowUniversalAccessFromFileURLs")
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.translatesAutoresizingMaskIntoConstraints = false
